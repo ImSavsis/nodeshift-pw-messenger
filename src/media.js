@@ -5,8 +5,9 @@ function enableAudio(){
  audio??=new Engine();
  if(audio.state!=='running')audio.resume().catch(()=>{})
 }
-function nativeAudio(active){
- window.webkit?.messageHandlers?.system?.postMessage({action:'audio',active:active?'1':'0'})
+function nativeAudio(active,speaker=true){
+ if(window.Native?.audioMode)window.Native.audioMode(!!active,!!speaker);
+ else window.webkit?.messageHandlers?.system?.postMessage({action:'audio',active:active?'1':'0',speaker:speaker?'1':'0'})
 }
 document.addEventListener('pointerdown',enableAudio,{passive:true});
 const notes={
@@ -31,9 +32,9 @@ function dial(i,video,incoming=false,cid=base64(random(16))){
  if(!route||people[i].blocked||(route===NET&&!ws?.ok))return toast('Нет соединения с собеседником');
  if(route===BLE&&video)return toast('Для видео подключитесь по Wi-Fi или через интернет');
  enableAudio();
- if(incoming)notifyDevice(true);
  if(callState)return;
- const c=callState={i,video,incoming,route,cid,phase:incoming?'Входящий вызов':'Вызов…',candidates:[],muted:false,hidden:false,silent:false,facing:'user'};
+ const c=callState={i,video,incoming,route,cid,phase:incoming?'Входящий вызов':'Вызов…',candidates:[],muted:false,hidden:false,silent:false,speaker:true,facing:'user'};
+ if(incoming)notifyCall('ring',i,video);
  go('call:'+i);
  const ring=()=>tone(incoming?'ring':'dial');
  ring();c.ring=setInterval(ring,2400);
@@ -43,6 +44,8 @@ function dial(i,video,incoming=false,cid=base64(random(16))){
 function endCall(notify=true,reason){
  const c=callState;if(!c)return;
  callState=null;stopStream(c);
+ notifyCall('end',c.i,c.video);
+ nativeAudio(false,false);
  if(notify)callPacket(c,{type:'bye'});
  clearInterval(c.ring);clearTimeout(c.timeout);
  c.local?.getTracks().forEach(t=>t.stop());c.pc?.close();
@@ -67,7 +70,7 @@ async function capture(c){
   pc.onconnectionstatechange=()=>{
    if(c!==callState)return;
    if(pc.connectionState==='connected'){
-    clearTimeout(c.timeout);c.since=Date.now();tone('connect');render()
+    clearTimeout(c.timeout);c.since=Date.now();nativeAudio(true,c.speaker);notifyCall('active',c.i,c.video);tone('connect');render()
    }
    if(pc.connectionState==='failed')endCall(true,'Не удалось установить звонок')
   };
@@ -123,7 +126,11 @@ async function onSignal(i,m){
  if(m.type==='invite'&&!c)return dial(i,m.video===true,true,m.cid);
  if(c?.cid!==m.cid)return;
  if(!c||i!==c.i)return;
- if(m.type==='opus'&&c.route===NET&&typeof m.data==='string'&&m.data.length<500)return playPacket(c,decode(m.data));
+ if(m.type==='opus'&&c.route===NET&&typeof m.data==='string'&&m.data.length<500){
+  if(typeof m.seq==='number'&&m.seq<=(c.rxSeq||0))return;
+  if(typeof m.seq==='number')c.rxSeq=m.seq;
+  return playPacket(c,decode(m.data))
+ }
  if(m.type==='frame'&&c.route===NET&&c.video&&allowedPhoto(m.data)){
   const first=!c.picture;c.picture=m.data;
   if(first)render();else if($('#picture'))$('#picture').src=m.data;return
@@ -155,9 +162,23 @@ function toggleMedia(a){
  const c=callState;if(!c?.local)return;
  if(a==='mute'){c.muted=!c.muted;c.local.getAudioTracks().forEach(t=>t.enabled=!c.muted)}
  if(a==='camera'){c.hidden=!c.hidden;c.local.getVideoTracks().forEach(t=>t.enabled=!c.hidden)}
- if(a==='speaker')c.silent=!c.silent;
+ if(a==='speaker'){
+  if(window.Native?.audioMode||window.webkit?.messageHandlers?.system){
+   c.speaker=!c.speaker;nativeAudio(true,c.speaker);
+   toast(c.speaker?'Громкая связь':'Разговорный динамик')
+  }else{
+   c.silent=!c.silent
+  }
+ }
  render();attachMedia()
 }
+window.nativeCallAction=a=>{
+ if(a==='accept')acceptCall();
+ else if(a==='end')endCall()
+};
+window.nativeOpenChat=i=>{
+ if(account&&people[i])go('chat:'+i,true)
+};
 function duration(){
  if(!callState?.since)return callState?.phase;
  const sec=Math.floor((Date.now()-callState.since)/1000);

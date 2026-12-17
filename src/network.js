@@ -1,5 +1,5 @@
 const API='https://i.savsis.xyz/messenger/',NET='Интернет';
-let online=false,ws,session,login,retryTimer,netRx=Promise.resolve(),netTx=Promise.resolve();
+let online=false,ws,session,login,retryTimer,netRx=Promise.resolve(),netTx=Promise.resolve(),audioRx=Promise.resolve(),audioTx=Promise.resolve();
 const hex=v=>Array.from(new Uint8Array(v),n=>n.toString(16).padStart(2,'0')).join('');
 const validAlias=v=>/^[a-z][a-z0-9_]{2,23}$/.test(v);
 function openExternal(url){
@@ -103,7 +103,7 @@ async function checkLogin(){
   if(!account){
    salt=base64(random(16));key=await vaultKey(f.pass,salt);account=f.id;me={name:r.alias,user:r.alias,bio:''}
   }
-  me.user=r.alias;session=r;login=null;disconnect();online=true;await persist();go('chats',true);connectNet()
+  me.user=r.alias;session=r;login=null;disconnect();online=true;await persist();askNotifications();go('chats',true);connectNet()
  }catch(e){toast(e.message);if(login===f)cancelAuth()}finally{f.busy=false}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkLogin();if(online&&!ws)connectNet()}});
@@ -165,9 +165,9 @@ function connectNet(){
   if(packet.type==='missing')return toast('Пользователь сменил устройство. Найдите его заново.');
   if(packet.type==='offline'){if(callState&&people[callState.i].pub===packet.dest)endCall(false,'Пользователь не в сети');return}
   if(packet.type==='full')return toast('Очередь заполнена. Повторите позже.');
-  // Ephemeral packets (audio/video frames, call signaling) run immediately without blocking behind persistent messages
+  // Ephemeral packets (audio/video frames, call signaling) run without blocking behind persistent messages
   if(!packet.id){
-   readNet(packet).catch(()=>{});
+   audioRx=audioRx.then(async()=>{if(ws===socket)await readNet(packet)}).catch(()=>{});
    return
   }
   netRx=netRx.then(async()=>{
@@ -193,16 +193,25 @@ async function peerKeys(pub){
 function internetSend(i,m,save=false){
  const socket=ws,p=people[i];
  if(!socket?.ok||!p?.net||p.blocked)return;
- const stream=m.type==='opus'||m.type==='frame';
- if(stream){
-  const limit=m.type==='frame'?64000:180000;
-  if(socket.bufferedAmount>limit)return;
+ if(m.type==='opus'){
+  if(socket.bufferedAmount>180000)return;
+  audioTx=audioTx.then(async()=>{
+   if(socket!==ws||socket.readyState!==1)return;
+   const keys=await peerKeys(p.pub);
+   const envelope={...m,at:Date.now(),nonce:base64(random(16))};
+   const box=await encrypt(keys.send,envelope);
+   if(socket===ws&&socket.readyState===1)socket.send(JSON.stringify({dest:p.pub,box,save:false}))
+  }).catch(()=>{});
+  return
+ }
+ if(m.type==='frame'){
+  if(socket.bufferedAmount>64000)return;
   (async()=>{
    if(socket!==ws||socket.readyState!==1)return;
    const keys=await peerKeys(p.pub);
    const envelope={...m,at:Date.now(),nonce:base64(random(16))};
    const box=await encrypt(keys.send,envelope);
-   if(socket===ws&&socket.readyState===1&&socket.bufferedAmount<=limit*2)socket.send(JSON.stringify({dest:p.pub,box,save:false}))
+   if(socket===ws&&socket.readyState===1&&socket.bufferedAmount<=128000)socket.send(JSON.stringify({dest:p.pub,box,save:false}))
   })().catch(()=>{});
   return
  }
@@ -231,7 +240,7 @@ async function readNet({sender,alias,box,id}){
    chats[i].push([m.text,time(),false,m.pic||null,false,m.id]);bump(i);
    const reading=page==='chat'&&index===i;
    if(!reading)unread[i]=(unread[i]||0)+1;
-   await persist();tone('receive');notifyDevice(false);
+   await persist();tone('receive');notifyMessage(i,m.text,!!m.pic);
    if(reading||page==='chats')refreshMessage();else toast('Сообщение от @'+alias)
   }
   internetSend(i,{type:'ack',id:m.id},true);
@@ -266,13 +275,32 @@ function syncPortraits(){
  for(let i=0;i<people.length;i++)if(people[i]?.net)sendPortrait(i,true)
 }
 function askNotifications(){
- if(window.Native)window.Native.notifications?.();
- else window.webkit?.messageHandlers.system?.postMessage({action:'allow'})
+ if(window.Native?.notifications)window.Native.notifications();
+ else if(window.webkit?.messageHandlers?.system)window.webkit.messageHandlers.system.postMessage({action:'allow'});
+ else if(typeof Notification!=='undefined'&&Notification.permission==='default')Notification.requestPermission().catch(()=>{})
+}
+function notifyMessage(i,text,hasPic=false){
+ const p=people[i];
+ const who=p?.name||('@'+(p?.user||'nodeshift.pw'));
+ const body=hasPic&&(!text||text==='Фото')?'📷 Фото':String(text||'Новое сообщение').slice(0,120);
+ if(window.Native?.messageNotice)window.Native.messageNotice(i,who,body);
+ else if(window.webkit?.messageHandlers?.system)window.webkit.messageHandlers.system.postMessage({action:'msgNotice',peer:String(i),who,text:body});
+ else if(typeof Notification!=='undefined'&&Notification.permission==='granted'&&document.hidden){
+  try{const n=new Notification(who,{body});n.onclick=()=>{window.focus();window.nativeOpenChat?.(i)}}catch{}
+ }
+}
+function notifyCall(state,i,video=false){
+ const p=i!=null?people[i]:null;
+ const who=p?.name||(p?.user?'@'+p.user:'Собеседник');
+ if(window.Native?.callNotice)window.Native.callNotice(state,who,!!video);
+ else if(window.webkit?.messageHandlers?.system)window.webkit.messageHandlers.system.postMessage({action:'callNotice',state,who,video:video?'1':'0'});
+ else if(state==='ring'&&typeof Notification!=='undefined'&&Notification.permission==='granted'&&document.hidden){
+  try{const n=new Notification(who,{body:video?'Входящий видеозвонок':'Входящий аудиозвонок'});n.onclick=()=>window.focus()}catch{}
+ }
 }
 function notifyDevice(incoming){
- const action=incoming?'call':'message';
- if(window.Native)window.Native.notice?.(action);
- else window.webkit?.messageHandlers.system?.postMessage({action})
+ if(incoming)notifyCall('ring',callState?.i,callState?.video);
+ else notifyMessage(0,'nodeshift.pw','Новое сообщение')
 }
 
 

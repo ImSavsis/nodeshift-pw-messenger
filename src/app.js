@@ -153,7 +153,7 @@ root.onsubmit=async e=>{
   }else{
    me={name:user,user,bio:''};account=await identity();await persist()
   }
-  go('chats',true);tone('connect')
+  go('chats',true);tone('connect');askNotifications()
  }catch{error.textContent=locked?'Неверный пароль или данные недоступны':'Не удалось сохранить профиль. Проверьте доступ к хранилищу.'}
  finally{submit.disabled=false}
 };

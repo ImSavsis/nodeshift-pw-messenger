@@ -87,15 +87,24 @@ function chat(){
  ${!p.via?btn('near','В очереди до подключения · Рядом','note'):''}
  <form class="compose">${ic('attach','plus','Добавить фото')}<input placeholder="Сообщение" aria-label="Сообщение" autocomplete="off" maxlength="800" enterkeyhint="send"><button aria-label="Отправить" class="round primary">${I('arrow-up')}</button></form>`
 }
+function callBtn(a,k,label,cls='round',w=25){
+ return `<div class="callCtl">${ic(a,k,label,cls,w)}<span>${label}</span></div>`
+}
 function callView(){
  const c=callState,p=people[c.i],live=c.video&&(c.remote||c.picture);
+ const hasNativeAudio=!!(window.Native?.audioMode||window.webkit?.messageHandlers?.system);
+ const spkIcon=hasNativeAudio?(c.speaker?'volume-2':'phone'):(c.silent?'volume-x':'volume-2');
+ const spkCls=hasNativeAudio?(c.speaker?'round primary':'round'):(c.silent?'round primary':'round');
+ const spkLabel=hasNativeAudio?(c.speaker?'Динамик':'Телефон'):'Звук';
+ const incomingRing=c.incoming&&!c.local&&c.phase==='Входящий вызов';
  return `<div class="conversation ${live?'live':''}"><video autoplay playsinline id="remote" class="stream" ${live&&!c.picture?'':'hidden'}></video>
  ${c.picture?`<img id="picture" alt="Видеозвонок" class="stream" src="${c.picture}">`:''}<div class="callMain"><div class="secure">${c.route} · ${c.video?'Видеозвонок':'Аудиозвонок'}</div>${live?'':`<div class="sound">${ava(p,154)}</div>`}
- <h2>${esc(p.name)}</h2><div class="duration">${duration()}</div>
+ <h2>${esc(p.name)}</h2><div class="callSub">@${esc(p.user)}</div><div class="duration">${duration()}</div>
  <video id="local" autoplay muted playsinline class="selfview ${c.facing==='environment'?'back':''}" ${c.video&&c.local&&!c.hidden?'':'hidden'}></video></div>
- <div class="controls">${c.local?ic('mute',c.muted?'mic-off':'mic','Микрофон',c.muted?'round primary':'round',25)+
- (c.video?ic('camera',c.hidden?'video-off':'video','Камера',c.hidden?'round primary':'round',25)+ic('flip','switch-camera','Перевернуть камеру','round',25):'')+
- ic('speaker',c.silent?'volume-x':'volume-2','Звук',c.silent?'round primary':'round',25):c.incoming&&c.phase==='Входящий вызов'?btn('accept',I('phone')+'Принять','round primary answer'):''}
- ${ic('end','phone','Завершить','round end',26)}</div></div>`
+ ${incomingRing?`<div class="controls incomingBar">${callBtn('end','phone','Отклонить','round end',27)}${callBtn('accept','phone','Принять','round acceptCall',27)}</div>`:
+ `<div class="controls">${c.local?callBtn('mute',c.muted?'mic-off':'mic',c.muted?'Вкл. микр.':'Микрофон',c.muted?'round primary':'round',24)+
+ (c.video?callBtn('camera',c.hidden?'video-off':'video','Камера',c.hidden?'round primary':'round',24)+callBtn('flip','switch-camera','Поворот','round',24):'')+
+ callBtn('speaker',spkIcon,spkLabel,spkCls,24):''}
+ ${callBtn('end','phone','Сбросить','round end',25)}</div>`}</div>`
 }
 

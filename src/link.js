@@ -142,7 +142,7 @@ async function receive(l,data){
    const reading=page==='chat'&&index===i;
    if(!reading)unread[i]=(unread[i]||0)+1;
    await persist();
-   tone('receive');notifyDevice(false);
+   tone('receive');notifyMessage(i,m.text,!!m.pic);
    if(reading||page==='chats')refreshMessage();
    else toast('Сообщение от @'+people[i].user)
   }

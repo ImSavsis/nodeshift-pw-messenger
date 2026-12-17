@@ -8,12 +8,18 @@ function callPacket(c,m){
 }
 async function startStream(c){
  if(callState!==c||c.codec)return;
- nativeAudio(true);
+ nativeAudio(true,c.speaker);
+ notifyCall('active',c.i,c.video);
  const Engine=window.AudioContext||window.webkitAudioContext;
  const ac=c.ac=new Engine();
  ac.onstatechange=()=>{if(callState===c&&ac.state!=='running')ac.resume().catch(()=>{})};
  await ac.resume().catch(()=>{});
  if(callState!==c){ac.close().catch(()=>{});return}
+ // Keep a live muted HTMLAudioElement consuming c.local so Chromium/Android WebView always pumps mic audio into WebAudio
+ try{
+  const micEl=c.micEl=new Audio();
+  micEl.muted=true;micEl.srcObject=c.local;micEl.play().catch(()=>{})
+ }catch{}
  c.codec=new OpusScript(HZ,1,2048,{wasm:false});
  c.codec.setBitrate(c.route===BLE?8000:24000);
  c.codec.encoderCTL(4006,0);
@@ -22,7 +28,8 @@ async function startStream(c){
  outGain.connect(ac.destination);
  const src=c.source=ac.createMediaStreamSource(c.local);
  const proc=c.proc=ac.createScriptProcessor(2048,1,1);
- let samples=[],pos=0,seq=0;
+ let samples=[],pos=0,seq=0,txSeq=0;
+ c.txPackets=0;c.rxPackets=0;c.rxPeak=0;
  const ratio=ac.sampleRate/HZ;
  proc.onaudioprocess=e=>{
   e.outputBuffer.getChannelData(0).fill(0);
@@ -46,7 +53,8 @@ async function startStream(c){
   while(samples.length>=FRAME){
    const pcm=new Int16Array(samples.splice(0,FRAME));
    const data=c.codec.encode(new Uint8Array(pcm.buffer),FRAME);
-   if(c.route===NET)callPacket(c,{type:'opus',data:base64(data)});
+   c.txPackets++;
+   if(c.route===NET)callPacket(c,{type:'opus',seq:++txSeq,data:base64(data)});
    else writeAudio(c,data,++seq).catch(()=>{})
   }
  };
@@ -69,20 +77,26 @@ async function startStream(c){
 function stopStream(c){
  clearInterval(c.frames);clearInterval(c.watch);c.source?.disconnect();
  if(c.proc){c.proc.onaudioprocess=null;c.proc.disconnect()}
+ if(c.micEl){try{c.micEl.pause();c.micEl.srcObject=null}catch{}c.micEl=null}
  c.playGain?.disconnect();
  if(c.ac){c.ac.onstatechange=null;c.ac.close().catch(()=>{});c.ac=null}
- c.codec?.delete();c.codec=null;
- nativeAudio(false)
+ c.codec?.delete();c.codec=null
 }
 function playPacket(c,data){
  if(c!==callState||!c.codec||!c.ac||!data?.length||data.length>320)return;
  c.last=Date.now();
- if(c.silent)return;
  const ac=c.ac;
  if(ac.state!=='running')ac.resume().catch(()=>{});
  try{
   const out=c.codec.decode(data);
   const pcm=new Int16Array(out.buffer,out.byteOffset,out.byteLength/2);
+  let peak=0;
+  for(let n=0;n<pcm.length;n++){const a=Math.abs(pcm[n]);if(a>peak)peak=a}
+  c.rxPackets=(c.rxPackets||0)+1;
+  if(peak>(c.rxPeak||0))c.rxPeak=peak;
+  const ring=document.querySelector('.sound');
+  if(ring)ring.classList.toggle('talking',peak>900);
+  if(c.silent)return;
   const clip=ac.createBuffer(1,pcm.length,HZ),samples=clip.getChannelData(0);
   for(let n=0;n<pcm.length;n++)samples[n]=pcm[n]/32768;
   const now=ac.currentTime;

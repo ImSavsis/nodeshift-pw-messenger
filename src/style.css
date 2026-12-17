@@ -219,6 +219,15 @@ button:disabled{opacity:.6}
 .selfview.back{transform:none}
 .handle.copyable{margin:5px auto 0;padding:4px 12px;border-radius:14px}
 .mode.connecting{opacity:.78}
+.callSub{color:var(--muted);font-size:15px;margin-top:4px}
+.live .callSub{display:none}
+.callCtl{display:flex;flex-direction:column;align-items:center;gap:7px}
+.callCtl span{font-size:12px;color:#d6d8df;font-weight:600;white-space:nowrap}
+.live .callCtl span{text-shadow:0 1px 4px #000c}
+.controls.incomingBar{gap:72px;margin-bottom:44px}
+.controls.incomingBar .round{width:70px;height:70px}
+.controls .acceptCall{background:#30d158;color:#fff}
+.sound.talking:before{border-color:#30d158;border-style:solid;box-shadow:0 0 24px #30d15844}
 .controls .answer{width:140px;border-radius:40px}
 .thread .history{flex-shrink:0}
 .compose{padding-bottom:4px}

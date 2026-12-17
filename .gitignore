@@ -1,0 +1,10 @@
+node_modules/
+dist/
+android/out/
+ios/build/
+ios/Payload/
+ios/*.xcodeproj/
+ios/Messenger/Assets.xcassets/
+ios/Messenger/*.html
+*.jks
+.DS_Store

@@ -1,0 +1,97 @@
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const I=(k,w=22)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[k]}</svg>`;
+const btn=(a,t,c='',label='')=>`<button type="button" class="${c}" data-act="${a}" ${label?'aria-label="'+esc(label)+'"':''}>${t}</button>`;
+const ic=(a,k,label,c='round',w=21)=>btn(a,I(k,w),c,label);
+const ava=(p,size=52,dot=false)=>`<span class="ava ${dot&&p.via?'online':''}" style="--size:${size}px">${photo(p.pic,p.name)}</span>`;
+const back=()=>ic('back','chevron-left','Назад','plain',26);
+const tabs=[['chats','message-circle','Чаты'],['near','radio','Рядом'],['calls','phone','Звонки'],['me','user-round','Профиль']];
+const nav=active=>`<nav class="tabs">${tabs.map(([a,k,n])=>btn(a,I(k,23)+n,a===active?'on':'')).join('')}</nav>`;
+const head=(title,extra='')=>`<div class="head"><h1>${title}</h1>${extra}</div>`;
+const line=(a,k,t,detail='')=>btn(a,I(k)+`<span>${t}</span><small>${detail}</small>`+I('chevron-right',17),'line');
+const time=()=>new Date().toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
+const device=(k)=>k==='Wi-Fi'?'wifi':'bluetooth';
+const search=(text)=>`<label class="search">${I('search',20)}<input aria-label="${text}" type="search" placeholder="${text}" autocapitalize="none" autocomplete="off"></label>`;
+const rowName=(i)=>`<b>${esc(people[i].name)}</b><small>@${people[i].user}</small>`;
+function chatRow(i){
+ const p=people[i], [txt,t,out,media,pending]=chats[i].at(-1);
+ return `<div class="row find" data-q="${esc(p.name)} ${p.user} ${esc(txt)}">${btn('person:'+i,ava(p,56,true),'face','Профиль '+p.name)}
+ ${btn('chat:'+i,`<span class="copy"><b>${esc(p.name)}</b><small>${pending?I('clock-3',15)+' Ждёт связи · ':out?'Вы: ':''}${media?I('image',15)+' ':''}${esc(txt)}</small></span><span class="meta"><time>${t}</time>${unread[i]?'<em>'+unread[i]+'</em>':out&&!pending?I('check-check',17):''}</span>`,'rowbody')}</div>`
+}
+const userField=value=>`<label>Юзернейм<span class="field"><span>@</span><input name="user" aria-label="Юзернейм" value="${esc(value)}" placeholder="ваше_имя" maxlength="24" autocorrect="off" autocapitalize="none" spellcheck="false" autocomplete="off" required></span></label>`;
+const saveBtn=t=>`<small role="alert"></small><button class="primary big">${t}${I('arrow-right',20)}</button>`;
+function editor(d=draft){
+ return `<div class="top">${back()}<h2>Мой профиль</h2></div><form class="scroll editor"><div class="cover">${photo(d.cover,'Обложка')}<div>${ic('banner','camera','Изменить баннер')}</div></div>
+ ${btn('avatar',ava(d,100)+I('camera',22),'editAva','Изменить фото')}<div class="inset">
+ <label>Имя<span class="field"><input name="name" maxlength="26" value="${esc(d.name)}" required></span></label>${userField(d.user)}<label>О себе<span class="field"><input name="bio" maxlength="80" value="${esc(d.bio)}"></span></label>${saveBtn('Сохранить')}</div></form>`
+}
+function callsPage(){
+ return head('Звонки',ic('contacts','users-round','Контакты'))+`<div class="scroll inset">${search('Найти звонок')}${calls.map(([i,kind,t,v])=>`<div class="row find" data-q="${esc(people[i].name)} ${people[i].user}">${btn('person:'+i,ava(people[i],52,true)+`<span class="copy"><b>${esc(people[i].name)}</b><small class="${kind==='Пропущенный'?'miss':''}">${I('phone-'+({Исходящий:'outgoing',Пропущенный:'missed',Входящий:'incoming'})[kind],15)} ${kind}</small></span>`,'who')}<time>${t}</time>${ic((v?'video:':'audio:')+i,v?'video':'phone','Повторить звонок','plain')}</div>`).join('')}<p class="empty" ${calls.length?"hidden":""}>Здесь появятся ваши звонки</p></div>`+nav('calls')
+}
+function photo(pic,alt,c=''){
+ const style=allowedPhoto(pic)?`style="background-image:url(${pic})"`:'';
+ return `<span role="img" aria-label="${esc(alt)}" class="photo ${c}" ${style}>${style?'':c==='banner'?'':esc(Array.from(alt||'?')[0].toUpperCase())}</span>`
+}
+function join(){
+ return `<form class="scroll inset join"><img alt="NodeShift" src="${mark}" width="88" height="88"><h1>nodeshift.pw</h1>
+ <p>${locked?'Введите пароль, чтобы открыть чаты.':'Для общения рядом.<br>Даже без интернета.'}</p>
+ ${locked?'':userField('')}
+ <label>${locked?'Пароль':'Придумайте пароль'}<span class="field"><input type="password" name="pass" autocomplete="${locked?'current-password':'new-password'}" placeholder="Минимум 8 символов" required minlength="8"></span></label>
+ ${locked?'':'<small>Профиль и чаты хранятся на телефоне. Восстановить их без пароля нельзя.</small>'}
+ ${saveBtn(locked?'Открыть':'Создать профиль')}</form>`
+}
+function chatsPage(){
+ return head('Чаты',ic('contacts','users-round','Контакты')+ic('new','square-pen','Написать','round primary'))+
+ `<div class="scroll inset">${order.length?search('Поиск по чатам'):''}<div class="list">${order.map(chatRow).join('')}</div>
+ ${!order.length?`<div class="intro">${I('radio',54)}<h2>${link?.i!=null?'Связь установлена':'Первый разговор'}</h2><p>${link?.i!=null?'Напишите @'+people[link.i].user:'Откройте «Рядом» на двух телефонах. Один создаёт код, второй его вводит.'}</p>${btn(link?.i!=null?'chat:'+link.i:'near',link?.i!=null?'Написать':'Подключиться','big primary')}</div>`:''}
+ <p class="empty" hidden>Ничего не найдено</p></div>`+nav('chats')
+}
+function nearby(){
+ const l=link,i=l?.i,ready=i!=null,p=people[i];
+ const radar=`<div class="radar ${l&&!ready?'scanning':''}"><svg viewBox="0 0 360 308" aria-hidden="true">${[55,100,145,190].map((r,j)=>`<circle cx="180" cy="154" r="${r}" fill="none" stroke="currentColor" stroke-width="1.7" opacity="${[.76,.58,.4,.21][j]}" stroke-dasharray=".1 5" stroke-linecap="round"/>`).join('')}</svg>
+ ${btn('me',ava(me,72),'pin self','Мой профиль')}
+ ${ready?btn('person:'+i,ava(p,54),'pin pin0',p.name):''}</div>`;
+ const controls=`<div class="pick">${[WIFI,BLE].map(v=>btn('via:'+v,I(device(v),18)+v,via===v?'primary':'')).join('')}</div>
+ <p>${via===WIFI?'Для чата, фото и звонков подключитесь к одной сети Wi-Fi. Интернет не нужен.':'Для переписки включите Bluetooth на обоих телефонах и держите приложение открытым.'}</p>
+ ${btn('host','Создать код','big primary')}${btn('joinCode','Ввести код','big')}`;
+ let body=controls;
+ if(ready)body=`<h3>На связи</h3>${btn('person:'+i,ava(p,50)+`<span class="copy">${rowName(i)}</span><span class="via">${I(device(l.via),17)}${l.via}</span>`,'row')}${btn('chat:'+i,'Написать','big primary')}`;
+ else if(l?.keys)body=`<h3>Сверьте символы</h3><strong>${l.keys.code}</strong><p>${l.ok?'Ждём подтверждения на втором телефоне':'Подтвердите, только если все символы на обоих экранах совпадают.'}</p>${l.ok?'':btn('confirm','Совпадают','big primary')}`;
+ else if(l)body=`<h3>${l.via}</h3><strong>${l.code}</strong><p>${l.state==='hello'?'Проверяем соединение…':l.role==='host'?'Введите код на другом телефоне в разделе «Рядом» через '+l.via:'Ищем второй телефон…'}</p>`;
+ return head('Рядом',ic('help','info','Как подключиться'))+`<div class="scroll"><div>${radar}</div><div class="inset setup">${body}${l?btn('stop',ready?'Отключиться':'Отменить','big'):''}</div></div>`+nav('near')
+}
+function contacts(){
+ const ids=page==='new'?[...new Set([...saved,...people.map((_,i)=>i)])]:saved;
+ return `<div class="top">${back()}<h2>${page==='new'?'Новый чат':'Контакты'}</h2>${ic('near','radio','Люди рядом','plain')}</div><div class="scroll inset">${search('Имя или @юзернейм')}${ids.map(i=>`<div class="find" data-q="${esc(people[i].name)} @${people[i].user}">${btn((page==='new'?'chat:':'person:')+i,ava(people[i],50,true)+`<span class="copy">${rowName(i)}</span>`+I('chevron-right',18),'row')}</div>`).join('')}<p class="empty" ${ids.length?'hidden':''}>Здесь пока никого нет</p>${line('near','radio','Подключиться рядом')}</div>`
+}
+function profile(own=false){
+ const i=index,p=own?me:people[i],has=saved.includes(i);
+ const action=(a,k,t)=>btn(a+':'+i,I(k,23)+t,'action');
+ return `<div class="scroll profile"><div class="cover">${photo(p.cover,'Баннер','banner')}<div>${own?ic('edit','pencil','Изменить профиль'):ic('back','chevron-left','Назад')}</div></div>
+ ${ava(p,108)}<h2>${esc(p.name)}</h2><div class="handle">@${esc(p.user)}</div>
+ <p>${esc(p.bio)}</p><div class="inset">
+ ${own?line('contacts','users-round','Контакты',saved.length)+line('sounds',sounds?'volume-2':'volume-x','Звуки',sounds?'Вкл':'Выкл')+line('privacy','shield-check','Защита сообщений')+line('lock','lock-keyhole','Заблокировать'):
+ `<div class="actions">${action('chat','message-circle','Написать')}${action('audio','phone','Звонок')}${action('video','video','Видео')}</div>
+ ${line('save:'+i,has?'bookmark-check':'bookmark',has?'В контактах':'Сохранить контакт')+line('near',p.via?device(p.via):'wifi-off','Связь',p.via||'Вне зоны')+line('privacy','lock-keyhole','Защита сообщений')}`}</div></div>${own?nav('me'):''}`
+}
+function bubble([txt,t,out,media,pending],n){
+ return `<div class="bubble ${out?'out':''} ${media?'withPhoto':''}">${media?btn('photo:'+n,photo(media,'Фото'),'attachment'):''}<div class="message">${esc(txt)}<time>${pending?'В очереди':t} ${out?I(pending?'clock-3':'check-check',15):''}</time></div></div>`
+}
+function chat(){
+ const i=index,p=people[i];
+ return `<div class="top chatTop">${back()}${btn('person:'+i,ava(p,43)+`<span class="copy"><b>${esc(p.name)}</b><small>${p.via?'Рядом · '+p.via:'Нет связи'}</small></span>`,'who')}
+ ${ic('audio:'+i,'phone','Позвонить','plain')+ic('video:'+i,'video','Видеозвонок','plain',24)}</div>
+ <div class="scroll thread">${btn('privacy',I('lock-keyhole',14)+'Сквозное шифрование','lock')}<div class="history">${chats[i].map(bubble).join('')}</div></div>
+ ${!p.via?btn('near','В очереди до подключения · Рядом','note'):''}
+ <form class="compose">${ic('attach','plus','Добавить фото')}<input placeholder="Сообщение" aria-label="Сообщение" autocomplete="off" maxlength="800" enterkeyhint="send"><button aria-label="Отправить" class="round primary">${I('arrow-up')}</button></form>`
+}
+function callView(){
+ const c=callState,p=people[c.i],live=c.video&&c.remote;
+ return `<div class="conversation ${live?'live':''}"><video autoplay playsinline id="remote" class="stream" ${live?'':'hidden'}></video>
+ <div class="callMain"><div class="secure">Wi-Fi · ${c.video?'Видеозвонок':'Аудиозвонок'}</div>${live?'':`<div class="sound">${ava(p,154)}</div>`}
+ <h2>${esc(p.name)}</h2><div class="duration">${duration()}</div>
+ <video id="local" autoplay muted playsinline class="selfview" ${c.video&&c.local&&!c.hidden?'':'hidden'}></video></div>
+ <div class="controls">${c.local?ic('mute',c.muted?'mic-off':'mic','Микрофон',c.muted?'round primary':'round',25)+
+ (c.video?ic('camera',c.hidden?'video-off':'video','Камера',c.hidden?'round primary':'round',25):'')+
+ ic('speaker',c.silent?'volume-x':'volume-2','Звук',c.silent?'round primary':'round',25):c.incoming&&c.phase==='Входящий вызов'?btn('accept',I('phone')+'Принять','round primary answer'):''}
+ ${ic('end','phone','Завершить','round end',26)}</div></div>`
+}

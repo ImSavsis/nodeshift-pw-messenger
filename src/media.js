@@ -3,7 +3,10 @@ function enableAudio(){
  const Engine=window.AudioContext||window.webkitAudioContext;
  if(!Engine)return;
  audio??=new Engine();
- if(audio.state==='suspended')audio.resume().catch(()=>{})
+ if(audio.state!=='running')audio.resume().catch(()=>{})
+}
+function nativeAudio(active){
+ window.webkit?.messageHandlers?.system?.postMessage({action:'audio',active:active?'1':'0'})
 }
 document.addEventListener('pointerdown',enableAudio,{passive:true});
 const notes={

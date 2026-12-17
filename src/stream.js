@@ -8,17 +8,24 @@ function callPacket(c,m){
 }
 async function startStream(c){
  if(callState!==c||c.codec)return;
- enableAudio();
+ nativeAudio(true);
+ const Engine=window.AudioContext||window.webkitAudioContext;
+ const ac=c.ac=new Engine();
+ ac.onstatechange=()=>{if(callState===c&&ac.state!=='running')ac.resume().catch(()=>{})};
+ await ac.resume().catch(()=>{});
+ if(callState!==c){ac.close().catch(()=>{});return}
  c.codec=new OpusScript(HZ,1,2048,{wasm:false});
  c.codec.setBitrate(c.route===BLE?8000:24000);
  c.codec.encoderCTL(4006,0);
- const src=c.source=audio.createMediaStreamSource(c.local);
- const proc=c.proc=audio.createScriptProcessor(2048,1,1);
- const sink=c.sink=audio.createGain();
- sink.gain.value=0;
+ const outGain=c.playGain=ac.createGain();
+ outGain.gain.value=1.5;
+ outGain.connect(ac.destination);
+ const src=c.source=ac.createMediaStreamSource(c.local);
+ const proc=c.proc=ac.createScriptProcessor(2048,1,1);
  let samples=[],pos=0,seq=0;
- const ratio=audio.sampleRate/HZ;
+ const ratio=ac.sampleRate/HZ;
  proc.onaudioprocess=e=>{
+  e.outputBuffer.getChannelData(0).fill(0);
   if(callState!==c)return;
   const input=e.inputBuffer.getChannelData(0);
   if(c.muted){
@@ -43,7 +50,7 @@ async function startStream(c){
    else writeAudio(c,data,++seq).catch(()=>{})
   }
  };
- src.connect(proc);proc.connect(sink);sink.connect(audio.destination);
+ src.connect(proc);proc.connect(ac.destination);
  if(c.video)c.frames=setInterval(()=>{
   const v=$('#local');
   if(c.hidden||c.sendingFrame||!v?.videoWidth||!ws?.ok||ws.bufferedAmount>64000)return;
@@ -62,22 +69,25 @@ async function startStream(c){
 function stopStream(c){
  clearInterval(c.frames);clearInterval(c.watch);c.source?.disconnect();
  if(c.proc){c.proc.onaudioprocess=null;c.proc.disconnect()}
- c.sink?.disconnect();
- c.codec?.delete();c.codec=null
+ c.playGain?.disconnect();
+ if(c.ac){c.ac.onstatechange=null;c.ac.close().catch(()=>{});c.ac=null}
+ c.codec?.delete();c.codec=null;
+ nativeAudio(false)
 }
 function playPacket(c,data){
- if(c!==callState||!c.codec||!data?.length||data.length>320)return;
+ if(c!==callState||!c.codec||!c.ac||!data?.length||data.length>320)return;
  c.last=Date.now();
  if(c.silent)return;
- enableAudio();
+ const ac=c.ac;
+ if(ac.state!=='running')ac.resume().catch(()=>{});
  try{
   const out=c.codec.decode(data);
   const pcm=new Int16Array(out.buffer,out.byteOffset,out.byteLength/2);
-  const clip=audio.createBuffer(1,pcm.length,HZ),samples=clip.getChannelData(0);
+  const clip=ac.createBuffer(1,pcm.length,HZ),samples=clip.getChannelData(0);
   for(let n=0;n<pcm.length;n++)samples[n]=pcm[n]/32768;
-  const now=audio.currentTime;
+  const now=ac.currentTime;
   if(!c.next||c.next<now-.02||c.next>now+.36)c.next=now+.06;
-  const node=audio.createBufferSource();node.buffer=clip;node.connect(audio.destination);node.start(c.next);c.next+=clip.duration
+  const node=ac.createBufferSource();node.buffer=clip;node.connect(c.playGain||ac.destination);node.start(c.next);c.next+=clip.duration
  }catch{}
 }
 async function writeAudio(c,data,seq){

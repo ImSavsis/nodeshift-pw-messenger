@@ -71,6 +71,17 @@ final class MessengerController: UIViewController, WKNavigationDelegate, WKUIDel
             UIApplication.shared.open(url)
             return
         }
+        if info["action"] == "audio" {
+            let session = AVAudioSession.sharedInstance()
+            if info["active"] == "1" {
+                try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .mixWithOthers])
+                try? session.setActive(true)
+                try? session.overrideOutputAudioPort(.speaker)
+            } else {
+                try? session.overrideOutputAudioPort(.none)
+            }
+            return
+        }
         if info["action"] == "api", let id = info["id"], let rawUrl = info["url"],
            rawUrl.hasPrefix("https://i.savsis.xyz/messenger/"), let url = URL(string: rawUrl) {
             var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 14)

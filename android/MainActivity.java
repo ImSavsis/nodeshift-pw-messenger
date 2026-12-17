@@ -105,26 +105,32 @@ public final class MainActivity extends Activity {
                 return true;
             }
             @Override public void onPermissionRequest(PermissionRequest r) {
-                if (pending != null || !(ORIGIN + "/").equals(r.getOrigin().toString()) && !ORIGIN.equals(r.getOrigin().toString())) {
-                    r.deny();
-                    return;
-                }
-                ArrayList<String> needs = new ArrayList<>();
-                for (String resource : r.getResources()) {
-                    if (resource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
-                        if (checkSelfPermission("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED) needs.add("android.permission.CAMERA");
-                    } else if (resource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
-                        if (checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED) needs.add("android.permission.RECORD_AUDIO");
-                    } else {
+                try {
+                    if (pending != null || r.getOrigin() == null || !(ORIGIN + "/").equals(r.getOrigin().toString()) && !ORIGIN.equals(r.getOrigin().toString())) {
                         r.deny();
                         return;
                     }
+                    ArrayList<String> needs = new ArrayList<>();
+                    for (String resource : r.getResources()) {
+                        if (resource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                            if (checkSelfPermission("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED) needs.add("android.permission.CAMERA");
+                        } else if (resource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                            if (checkSelfPermission("android.permission.RECORD_AUDIO") != PackageManager.PERMISSION_GRANTED) needs.add("android.permission.RECORD_AUDIO");
+                        } else {
+                            r.deny();
+                            return;
+                        }
+                    }
+                    if (needs.isEmpty()) { r.grant(r.getResources()); return; }
+                    pending = r;
+                    requestPermissions(needs.toArray(new String[0]), CAPTURE);
+                } catch (Throwable ignored) {
+                    try { r.deny(); } catch (Throwable ignored2) {}
                 }
-                if (needs.isEmpty()) { r.grant(r.getResources()); return; }
-                pending = r;
-                requestPermissions(needs.toArray(new String[0]), CAPTURE);
             }
-            @Override public void onPermissionRequestCanceled(PermissionRequest r) { if (pending == r) pending = null; }
+            @Override public void onPermissionRequestCanceled(PermissionRequest r) {
+                try { if (pending == r) pending = null; } catch (Throwable ignored) {}
+            }
         });
 
         radio = new Radio(this, web);
@@ -167,36 +173,40 @@ public final class MainActivity extends Activity {
     }
 
     private void createChannels() {
-        NotificationManager m = getSystemService(NotificationManager.class);
-        if (m == null) return;
-        NotificationChannel ring = new NotificationChannel("calls_ring", "Входящие звонки", NotificationManager.IMPORTANCE_HIGH);
-        ring.setDescription("Звонки с рингтоном");
-        ring.setSound(
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-            new AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-        );
-        ring.enableVibration(true);
-        ring.setVibrationPattern(new long[]{0, 1000, 700, 1000});
-        ring.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
-        m.createNotificationChannel(ring);
+        try {
+            NotificationManager m = getSystemService(NotificationManager.class);
+            if (m == null) return;
+            NotificationChannel ring = new NotificationChannel("calls_ring", "Входящие звонки", NotificationManager.IMPORTANCE_HIGH);
+            ring.setDescription("Звонки с рингтоном");
+            ring.setSound(
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+                new AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            );
+            ring.enableVibration(true);
+            ring.setVibrationPattern(new long[]{0, 1000, 700, 1000});
+            ring.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+            m.createNotificationChannel(ring);
 
-        NotificationChannel ongoing = new NotificationChannel("calls_active", "Текущий звонок", NotificationManager.IMPORTANCE_LOW);
-        ongoing.setDescription("Индикатор активного разговора");
-        ongoing.setSound(null, null);
-        m.createNotificationChannel(ongoing);
+            NotificationChannel ongoing = new NotificationChannel("calls_active", "Текущий звонок", NotificationManager.IMPORTANCE_LOW);
+            ongoing.setDescription("Индикатор активного разговора");
+            ongoing.setSound(null, null);
+            m.createNotificationChannel(ongoing);
 
-        NotificationChannel msg = new NotificationChannel("messages_v2", "Сообщения", NotificationManager.IMPORTANCE_HIGH);
-        msg.setDescription("Новые сообщения в чатах");
-        msg.enableVibration(true);
-        m.createNotificationChannel(msg);
+            NotificationChannel msg = new NotificationChannel("messages_v2", "Сообщения", NotificationManager.IMPORTANCE_HIGH);
+            msg.setDescription("Новые сообщения в чатах");
+            msg.enableVibration(true);
+            m.createNotificationChannel(msg);
+        } catch (Throwable ignored) {}
     }
 
     private void cancelCallNotice() {
-        NotificationManager m = getSystemService(NotificationManager.class);
-        if (m != null) m.cancel(CALL_ID);
+        try {
+            NotificationManager m = getSystemService(NotificationManager.class);
+            if (m != null) m.cancel(CALL_ID);
+        } catch (Throwable ignored) {}
     }
 
     private void setCallLocks(boolean active) {
@@ -216,19 +226,21 @@ public final class MainActivity extends Activity {
                 if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
                 if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
             }
-        } catch (Exception ignored) {}
+        } catch (Throwable ignored) {}
     }
 
     @Override public void onRequestPermissionsResult(int code, String[] names, int[] grants) {
         super.onRequestPermissionsResult(code, names, grants);
-        if (code == Radio.REQUEST) radio.permissions(grants);
-        if (code == CAPTURE && pending != null) {
-            PermissionRequest r = pending;
-            pending = null;
-            boolean ok = grants.length > 0;
-            for (int grant : grants) ok &= grant == PackageManager.PERMISSION_GRANTED;
-            if (ok) r.grant(r.getResources()); else r.deny();
-        }
+        try {
+            if (code == Radio.REQUEST && radio != null && grants != null) radio.permissions(grants);
+            if (code == CAPTURE && pending != null) {
+                PermissionRequest r = pending;
+                pending = null;
+                boolean ok = grants != null && grants.length > 0;
+                if (ok) for (int grant : grants) ok &= grant == PackageManager.PERMISSION_GRANTED;
+                if (ok) r.grant(r.getResources()); else r.deny();
+            }
+        } catch (Throwable ignored) {}
     }
 
     @Override protected void onActivityResult(int code, int result, Intent data) {
@@ -250,19 +262,21 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void notifications() {
             if (Build.VERSION.SDK_INT >= 33) {
                 runOnUiThread(() -> {
-                    if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
-                        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 140);
-                    }
+                    try {
+                        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) {
+                            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 140);
+                        }
+                    } catch (Throwable ignored) {}
                 });
             }
         }
 
         @JavascriptInterface public void audioMode(boolean active, boolean speaker) {
             runOnUiThread(() -> {
-                setCallLocks(active);
-                AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
-                if (am == null) return;
                 try {
+                    setCallLocks(active);
+                    AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                    if (am == null) return;
                     if (active) {
                         setVolumeControlStream(AudioManager.STREAM_VOICE_CALL);
                         am.setMode(AudioManager.MODE_IN_COMMUNICATION);
@@ -272,78 +286,101 @@ public final class MainActivity extends Activity {
                         am.setMode(AudioManager.MODE_NORMAL);
                         setVolumeControlStream(AudioManager.USE_DEFAULT_STREAM_TYPE);
                     }
-                } catch (Exception ignored) {}
+                } catch (Throwable ignored) {}
             });
+        }
+
+        private Notification.Builder callBase(boolean ringing, String name, boolean video, PendingIntent open) {
+            return new Notification.Builder(MainActivity.this, ringing ? "calls_ring" : "calls_active")
+                .setSmallIcon(ringing ? android.R.drawable.sym_call_incoming : android.R.drawable.sym_action_call)
+                .setContentTitle(name)
+                .setContentText(ringing ? (video ? "Входящий видеозвонок" : "Входящий аудиозвонок") : (video ? "Идёт видеозвонок" : "Идёт звонок"))
+                .setCategory(Notification.CATEGORY_CALL)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setContentIntent(open)
+                .setOngoing(true);
         }
 
         @JavascriptInterface public void callNotice(String state, String who, boolean video) {
             runOnUiThread(() -> {
-                if ("end".equals(state)) {
-                    cancelCallNotice();
-                    return;
-                }
-                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
-                NotificationManager m = getSystemService(NotificationManager.class);
-                if (m == null) return;
-                String name = (who == null || who.trim().isEmpty()) ? "Собеседник" : who.trim();
-                boolean ringing = "ring".equals(state);
-                int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
-                PendingIntent open = PendingIntent.getActivity(MainActivity.this, 1, new Intent(MainActivity.this, MainActivity.class), flags);
-                PendingIntent accept = PendingIntent.getActivity(MainActivity.this, 2, new Intent(MainActivity.this, MainActivity.class).setAction(ACT_ACCEPT), flags);
-                PendingIntent decline = PendingIntent.getActivity(MainActivity.this, 3, new Intent(MainActivity.this, MainActivity.class).setAction(ACT_DECLINE), flags);
-
-                Notification.Builder b = new Notification.Builder(MainActivity.this, ringing ? "calls_ring" : "calls_active")
-                    .setSmallIcon(ringing ? android.R.drawable.sym_call_incoming : android.R.drawable.sym_action_call)
-                    .setContentTitle(name)
-                    .setContentText(ringing ? (video ? "Входящий видеозвонок" : "Входящий аудиозвонок") : (video ? "Идёт видеозвонок" : "Идёт звонок"))
-                    .setCategory(Notification.CATEGORY_CALL)
-                    .setVisibility(Notification.VISIBILITY_PUBLIC)
-                    .setContentIntent(open)
-                    .setOngoing(true);
-
-                if (ringing) {
-                    b.setFullScreenIntent(open, true).setTimeoutAfter(45000);
-                } else {
-                    b.setUsesChronometer(true);
-                }
-
-                if (Build.VERSION.SDK_INT >= 31) {
-                    Person caller = new Person.Builder().setName(name).setImportant(true).build();
-                    Notification.CallStyle style = ringing
-                        ? Notification.CallStyle.forIncomingCall(caller, decline, accept)
-                        : Notification.CallStyle.forOngoingCall(caller, decline);
-                    style.setIsVideo(video);
-                    b.setStyle(style);
-                } else {
-                    if (ringing) {
-                        b.addAction(new Notification.Action.Builder(android.R.drawable.sym_call_outgoing, "Принять", accept).build());
+                try {
+                    if ("end".equals(state)) {
+                        cancelCallNotice();
+                        return;
                     }
-                    b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, ringing ? "Отклонить" : "Завершить", decline).build());
-                }
-                m.notify(CALL_ID, b.build());
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
+                    NotificationManager m = getSystemService(NotificationManager.class);
+                    if (m == null) return;
+                    String name = (who == null || who.trim().isEmpty()) ? "Собеседник" : who.trim();
+                    boolean ringing = "ring".equals(state);
+                    int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
+                    PendingIntent open = PendingIntent.getActivity(MainActivity.this, 1, new Intent(MainActivity.this, MainActivity.class), flags);
+                    PendingIntent accept = PendingIntent.getActivity(MainActivity.this, 2, new Intent(MainActivity.this, MainActivity.class).setAction(ACT_ACCEPT), flags);
+                    PendingIntent decline = PendingIntent.getActivity(MainActivity.this, 3, new Intent(MainActivity.this, MainActivity.class).setAction(ACT_DECLINE), flags);
+
+                    if (ringing && Build.VERSION.SDK_INT >= 31 && (Build.VERSION.SDK_INT < 34 || m.canUseFullScreenIntent())) {
+                        try {
+                            Notification.Builder cb = callBase(true, name, video, open)
+                                .setFullScreenIntent(open, true)
+                                .setTimeoutAfter(45000);
+                            Person caller = new Person.Builder().setName(name).setImportant(true).build();
+                            Notification.CallStyle style = Notification.CallStyle.forIncomingCall(caller, decline, accept);
+                            style.setIsVideo(video);
+                            cb.setStyle(style);
+                            m.notify(CALL_ID, cb.build());
+                            return;
+                        } catch (Throwable ignored) {}
+                    }
+
+                    Notification.Builder b = callBase(ringing, name, video, open);
+                    if (ringing) {
+                        b.setTimeoutAfter(45000);
+                        if (Build.VERSION.SDK_INT < 34 || m.canUseFullScreenIntent()) {
+                            b.setFullScreenIntent(open, true);
+                        }
+                        b.addAction(new Notification.Action.Builder(android.R.drawable.sym_call_outgoing, "Принять", accept).build());
+                        b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Отклонить", decline).build());
+                    } else {
+                        b.setUsesChronometer(true);
+                        b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Завершить", decline).build());
+                    }
+                    try {
+                        m.notify(CALL_ID, b.build());
+                    } catch (Throwable t) {
+                        if (ringing) {
+                            Notification.Builder safe = callBase(true, name, video, open)
+                                .setTimeoutAfter(45000)
+                                .addAction(new Notification.Action.Builder(android.R.drawable.sym_call_outgoing, "Принять", accept).build())
+                                .addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_close_clear_cancel, "Отклонить", decline).build());
+                            m.notify(CALL_ID, safe.build());
+                        }
+                    }
+                } catch (Throwable ignored) {}
             });
         }
 
         @JavascriptInterface public void messageNotice(int peerIndex, String sender, String text) {
             runOnUiThread(() -> {
-                if (web.hasWindowFocus()) return;
-                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
-                NotificationManager m = getSystemService(NotificationManager.class);
-                if (m == null) return;
-                String title = (sender == null || sender.trim().isEmpty()) ? "nodeshift.pw" : sender.trim();
-                String body = (text == null || text.trim().isEmpty()) ? "Новое сообщение" : text.trim();
-                Intent openChat = new Intent(MainActivity.this, MainActivity.class).setAction(ACT_OPEN_CHAT).putExtra("peer", peerIndex);
-                PendingIntent open = PendingIntent.getActivity(MainActivity.this, 100 + Math.max(0, peerIndex), openChat, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-                Notification n = new Notification.Builder(MainActivity.this, "messages_v2")
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setSmallIcon(android.R.drawable.ic_dialog_email)
-                    .setCategory(Notification.CATEGORY_MESSAGE)
-                    .setVisibility(Notification.VISIBILITY_PRIVATE)
-                    .setContentIntent(open)
-                    .setAutoCancel(true)
-                    .build();
-                m.notify(100 + Math.max(0, peerIndex % 500), n);
+                try {
+                    if (web == null || web.hasWindowFocus()) return;
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
+                    NotificationManager m = getSystemService(NotificationManager.class);
+                    if (m == null) return;
+                    String title = (sender == null || sender.trim().isEmpty()) ? "nodeshift.pw" : sender.trim();
+                    String body = (text == null || text.trim().isEmpty()) ? "Новое сообщение" : text.trim();
+                    Intent openChat = new Intent(MainActivity.this, MainActivity.class).setAction(ACT_OPEN_CHAT).putExtra("peer", peerIndex);
+                    PendingIntent open = PendingIntent.getActivity(MainActivity.this, 100 + Math.max(0, peerIndex), openChat, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                    Notification n = new Notification.Builder(MainActivity.this, "messages_v2")
+                        .setContentTitle(title)
+                        .setContentText(body)
+                        .setSmallIcon(android.R.drawable.ic_dialog_email)
+                        .setCategory(Notification.CATEGORY_MESSAGE)
+                        .setVisibility(Notification.VISIBILITY_PRIVATE)
+                        .setContentIntent(open)
+                        .setAutoCancel(true)
+                        .build();
+                    m.notify(100 + Math.max(0, peerIndex % 500), n);
+                } catch (Throwable ignored) {}
             });
         }
 

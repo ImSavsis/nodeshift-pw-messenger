@@ -162,8 +162,8 @@ function connectNet(){
    if(page==='chat'&&!$('.compose input')?.value)render();
    return
   }
-  if(packet.type==='missing')return toast('Пользователь сменил устройство. Найдите его заново.');
-  if(packet.type==='offline'){if(callState&&people[callState.i].pub===packet.dest)endCall(false,'Пользователь не в сети');return}
+  if(packet.type==='missing'){refreshMissing(packet.dest);return}
+  if(packet.type==='offline'){if(callState&&people[callState.i]?.pub===packet.dest)endCall(false,'Пользователь не в сети');return}
   if(packet.type==='full')return toast('Очередь заполнена. Повторите позже.');
   // Ephemeral packets (audio/video frames, call signaling) run without blocking behind persistent messages
   if(!packet.id){
@@ -183,6 +183,40 @@ function connectNet(){
   if(callState)endCall(false,'Связь прервалась');
   if(e.code===4001){session=null;online=false;stopNet();persist();go('me',true);toast('Сеанс завершён. Повторите вход.');return}
   if(online)retryTimer=setTimeout(connectNet,2500+Math.random()*1200)
+ }
+}
+const refreshing=new Set();
+async function refreshMissing(dest){
+ if(refreshing.has(dest))return;
+ const idx=people.findIndex(p=>p.pub===dest);
+ const p=people[idx];
+ const raw=p&&(p.net||p.user);
+ const alias=typeof raw==='string'?raw.toLowerCase().trim().replace(/^@/,''):'';
+ const notifyMissing=msg=>{
+  if(callState&&(callState.i===idx||people[callState.i]?.pub===dest))endCall(false,msg);
+  else toast(msg)
+ };
+ if(!p||!validAlias(alias))return notifyMissing('Пользователь сменил устройство. Найдите его заново.');
+ refreshing.add(dest);
+ try{
+  const result=await api('find',{alias});
+  if(!account||!key||people[idx]!==p)return;
+  if(result?.pub&&result.pub!==dest){
+   const nextAlias=result.alias||alias;
+   p.pub=result.pub;p.net=nextAlias;p.user=nextAlias;
+   if(online&&ws?.ok)p.via=NET;
+   pairKeys.delete(dest);portraitSent.delete(dest);
+   const msg='Ключ @'+nextAlias+' обновлён. Повторите звонок.';
+   if(callState&&(callState.i===idx||people[callState.i]?.pub===dest))endCall(false,msg);
+   else{await persist();toast(msg)}
+   if(online&&ws?.ok)for(const m of chats[idx]||[])if(m[2]&&m[4])forward(idx,m);
+   return
+  }
+  notifyMissing('Пользователь сменил устройство. Найдите его заново.')
+ }catch{
+  notifyMissing('Пользователь сменил устройство. Найдите его заново.')
+ }finally{
+  refreshing.delete(dest)
  }
 }
 const pairKeys=new Map(),portraitSent=new Set();

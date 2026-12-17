@@ -55,7 +55,7 @@ function createService(dbFile,key){
    if(!url.pathname.startsWith(path))return err('Не найдено',404);
    const ip=hash(req.headers['x-real-ip']||req.socket.remoteAddress);
    const slow=()=>err('Слишком много попыток. Попробуйте позже.',429);
-   if(route==='health')return reply(200,{service:'nodeshift.pw',version:'0.2.1'});
+   if(route==='health')return reply(200,{service:'nodeshift.pw',version:'0.2.2'});
    if(!rate('api'+ip,360))return slow();
    if(route==='oauth/open'&&req.method==='GET'){
     const state=q.get('state'),f=flows.get(state);
@@ -107,7 +107,7 @@ function createService(dbFile,key){
     query('INSERT OR REPLACE INTO users VALUES (?,?,?,?,?,?,?)').run(f.sub,name,f.pub,hash(token),Date.now()+30*day,Date.now(),'v2');
     return reply(200,{token,alias:name})
    }
-   const u=auth(req.headers.authorization?.replace(/^Bearer /,''));
+   const u=auth(req.headers.authorization?.replace(/^Bearer /,'')||d._t);
    if(!u)return err('Повторите вход',401);
    if(route==='find'){
     if(!rate('find'+u.sub,60))return slow();

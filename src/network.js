@@ -7,23 +7,44 @@ function openExternal(url){
  else if(window.webkit?.messageHandlers?.system)window.webkit.messageHandlers.system.postMessage({url});
  else window.open(url,'_blank','noopener')
 }
+const iosReqs=new Map();
+let iosReqId=0;
+window._iosApi=(id,status,text,err)=>{
+ const p=iosReqs.get(id);if(!p)return;
+ iosReqs.delete(id);
+ if(err)p.reject(Error(err));
+ else p.resolve({ok:status>=200&&status<300,status,text})
+};
 async function api(route,body={}){
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
- let response;
- try{
-  response=await fetch(API+route,{method:'POST',headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session.token}:{})},body:JSON.stringify(body),signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'})
- }catch(err){
-  if(err?.name==='AbortError')throw Error('Сервер не отвечает. Попробуйте ещё раз.');
-  if(typeof navigator!=='undefined'&&navigator.onLine===false)throw Error('Нет подключения к интернету.');
-  throw Error('Сервер недоступен. Проверьте интернет.')
- }finally{clearTimeout(timeout)}
- const text=await response.text();
+ const payload=session?{...body,_t:session.token}:body;
+ let res;
+ if(window.webkit?.messageHandlers?.system){
+  const id=String(++iosReqId);
+  res=await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>{iosReqs.delete(id);reject(Error('Сервер не отвечает. Попробуйте ещё раз.'))},15000);
+   iosReqs.set(id,{resolve:v=>{clearTimeout(timer);resolve(v)},reject:e=>{clearTimeout(timer);reject(e)}});
+   window.webkit.messageHandlers.system.postMessage({action:'api',id,url:API+route,body:JSON.stringify(payload),token:session?.token||''})
+  }).catch(err=>{
+   throw Error(err?.message?.startsWith('Сервер')?err.message:'Сервер недоступен. Проверьте интернет.')
+  });
+ }else{
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+  let response;
+  try{
+   response=await fetch(API+route,{method:'POST',headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(payload),signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'})
+  }catch(err){
+   if(err?.name==='AbortError')throw Error('Сервер не отвечает. Попробуйте ещё раз.');
+   if(typeof navigator!=='undefined'&&navigator.onLine===false)throw Error('Нет подключения к интернету.');
+   throw Error('Сервер недоступен. Проверьте интернет.')
+  }finally{clearTimeout(timeout)}
+  res={ok:response.ok,status:response.status,text:await response.text()}
+ }
  let result={};
- try{result=JSON.parse(text)}catch{}
+ try{result=JSON.parse(res.text)}catch{}
  if(result.taken)return result;
- if(!response.ok){
-  const e=Error(result.error||(response.status===429?'Слишком много попыток. Подождите минуту.':'Ошибка сервера ('+response.status+')'));
-  e.status=response.status;
+ if(!res.ok){
+  const e=Error(result.error||(res.status===429?'Слишком много попыток. Подождите минуту.':'Ошибка сервера ('+res.status+')'));
+  e.status=res.status;
   throw e
  }
  return result

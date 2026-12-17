@@ -71,6 +71,28 @@ final class MessengerController: UIViewController, WKNavigationDelegate, WKUIDel
             UIApplication.shared.open(url)
             return
         }
+        if info["action"] == "api", let id = info["id"], let rawUrl = info["url"],
+           rawUrl.hasPrefix("https://i.savsis.xyz/messenger/"), let url = URL(string: rawUrl) {
+            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 14)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            if let token = info["token"], !token.isEmpty {
+                req.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            }
+            req.httpBody = (info["body"] ?? "{}").data(using: .utf8)
+            let webView = self.view as? WKWebView
+            URLSession.shared.dataTask(with: req) { data, response, error in
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+                let text = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                let errMsg = error?.localizedDescription ?? ""
+                let encode: (String) -> String = { s in
+                    (try? String(data: JSONEncoder().encode(s), encoding: .utf8)) ?? "\"\""
+                }
+                let js = "window._iosApi?.(\(encode(id)),\(status),\(encode(text)),\(encode(errMsg)))"
+                DispatchQueue.main.async { webView?.evaluateJavaScript(js, completionHandler: nil) }
+            }.resume()
+            return
+        }
         let center = UNUserNotificationCenter.current()
         if info["action"] == "allow" {
             center.requestAuthorization(options: [.alert,.sound,.badge]) { _,_ in }

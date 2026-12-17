@@ -16,8 +16,9 @@ on:
       mac:
         description: macOS build host
         type: choice
-        default: macos-15
+        default: macos-15-intel
         options:
+          - macos-15-intel
           - macos-15
           - macos-latest
       ios_only:
@@ -55,7 +56,7 @@ jobs:
           path: dist/nodeshift.pw.apk
           if-no-files-found: error
   ios:
-    runs-on: ${{ inputs.mac || 'macos-15' }}
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -73,5 +74,6 @@ jobs:
           name: nodeshift-pw-ios-unsigned
           path: dist/nodeshift.pw-unsigned.ipa
           if-no-files-found: error
+
 
 

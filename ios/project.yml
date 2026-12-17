@@ -11,8 +11,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: pw.nodeshift.messenger
         PRODUCT_NAME: Messenger
-        MARKETING_VERSION: 0.2.0
-        CURRENT_PROJECT_VERSION: 3
+        MARKETING_VERSION: 0.2.1
+        CURRENT_PROJECT_VERSION: 4
         SWIFT_VERSION: "5.0"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: nodeshift.pw
@@ -20,8 +20,10 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait"
         INFOPLIST_KEY_UIRequiresFullScreen: YES
         INFOPLIST_KEY_UIStatusBarHidden: NO
-        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Для обмена сообщениями по Bluetooth."
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: "Для обмена сообщениями и звонков по Bluetooth."
         INFOPLIST_KEY_NSLocalNetworkUsageDescription: "Для чата и звонков по Wi-Fi без интернета."
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Для аудио- и видеозвонков."
+        INFOPLIST_KEY_NSCameraUsageDescription: "Для видеозвонков и фото."
         INFOPLIST_KEY_CADisableMinimumFrameDurationOnPhone: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"

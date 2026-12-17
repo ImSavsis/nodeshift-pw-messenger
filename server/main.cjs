@@ -55,8 +55,8 @@ function createService(dbFile,key){
    if(!url.pathname.startsWith(path))return err('Не найдено',404);
    const ip=hash(req.headers['x-real-ip']||req.socket.remoteAddress);
    const slow=()=>err('Слишком много попыток. Попробуйте позже.',429);
-   if(route==='health')return reply(200,{service:'nodeshift.pw',version:'0.2.0'});
-   if(!rate('api'+ip,180))return slow();
+   if(route==='health')return reply(200,{service:'nodeshift.pw',version:'0.2.1'});
+   if(!rate('api'+ip,360))return slow();
    if(route==='oauth/open'&&req.method==='GET'){
     const state=q.get('state'),f=flows.get(state);
     if(!f||f.cookie||f.until<Date.now())return err('Начните вход заново');
@@ -77,14 +77,14 @@ function createService(dbFile,key){
    let body='';for await(const chunk of req){body+=chunk;if(body.length>8192)return err()}
    const d=JSON.parse(body);
    if(route==='captcha'){
-    if(!rate('img'+ip,16)||images.size>=2048)return slow();
+    if(!rate('img'+ip,60)||images.size>=4096)return slow();
     const text=Array.from({length:5},()=>crypto.randomInt(0,10)).join('');
     const svg=captcha(text,{width:185,height:65,noise:3,fontSize:51,color:false});
-    const id=random();images.set(id,{text,until:Date.now()+2*minute,ip});
+    const id=random();images.set(id,{text,until:Date.now()+3*minute,ip});
     return reply(200,{id,image:Buffer.from(svg).toString('base64')})
    }
    if(route==='oauth/start'){
-    if(!rate('start'+ip,12)||flows.size>=1024)return slow();
+    if(!rate('start'+ip,30)||flows.size>=2048)return slow();
     const image=images.get(d.id);images.delete(d.id);
     if(!image||image.ip!==ip||image.until<Date.now()||image.text!==d.answer)return err('Обновите картинку и повторите ввод');
     if(!validKey(d.pub)||!/^[a-f0-9]{64}$/.test(d.challenge)||d.consent!=='v2')return err();
@@ -110,14 +110,14 @@ function createService(dbFile,key){
    const u=auth(req.headers.authorization?.replace(/^Bearer /,''));
    if(!u)return err('Повторите вход',401);
    if(route==='find'){
-    if(!rate('find'+u.sub,30))return slow();
+    if(!rate('find'+u.sub,60))return slow();
     if(!validName(d.alias))return err('Проверьте @юзернейм');
     const found=query('SELECT alias,pub FROM users WHERE alias=?').get(d.alias);
     if(!found||found.pub===u.pub||blocked(u.pub,found.pub))return err('Пользователь не найден',404);
     return reply(200,found)
    }
    if(route==='rename'){
-    if(!validName(d.alias)||!rate('rename'+u.sub,5))return err('Проверьте юзернейм или повторите позже');
+    if(!validName(d.alias)||!rate('rename'+u.sub,15))return err('Проверьте юзернейм или повторите позже');
     if(query('SELECT 1 FROM users WHERE alias=? AND sub<>?').get(d.alias,u.sub))return err('Это имя занято');
     query('UPDATE users SET alias=? WHERE sub=?').run(d.alias,u.sub);return reply(200,{ok:true})
    }
@@ -136,7 +136,7 @@ function createService(dbFile,key){
  function blocked(a,b){return !!query('SELECT 1 FROM blocks WHERE (owner=? AND sender=?) OR (owner=? AND sender=?)').get(a,b,b,a)}
  const wss=new WebSocketServer({noServer:true,maxPayload:500000,perMessageDeflate:false});
  server.on('upgrade',(req,socket,head)=>{
-  if(req.url!==path+'live'||wss.clients.size>300||!rate('ws'+req.headers['x-real-ip'],40))return socket.destroy();
+  if(req.url!==path+'live'||wss.clients.size>500||!rate('ws'+req.headers['x-real-ip'],80))return socket.destroy();
   wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws))
  });
  function emit(ws,payload){
@@ -158,7 +158,7 @@ function createService(dbFile,key){
      return
     }
     if(sessions.get(u.pub)!==ws||Date.now()>u.expires)return ws.close(4001);
-    if(!rate('wsmsg'+u.sub,90,1000))return ws.close(4008);
+    if(!rate('wsmsg'+u.sub,200,1000))return ws.close(4008);
     if(msg.received){query('DELETE FROM pending WHERE id=? AND dest=?').run(msg.received,u.pub);return}
     const {dest,box,save}=msg;
     if(!validKey(dest)||dest===u.pub||typeof box!=='string'||!box.length||box.length>450000||blocked(u.pub,dest))return;

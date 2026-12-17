@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 import UserNotifications
 import WebKit
@@ -10,6 +11,9 @@ final class App: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth, .mixWithOthers])
+        try? session.setActive(true)
         let window = UIWindow(frame: UIScreen.main.bounds)
         window.rootViewController = MessengerController()
         window.makeKeyAndVisible()
@@ -51,6 +55,12 @@ final class MessengerController: UIViewController, WKNavigationDelegate, WKUIDel
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         decisionHandler(navigationAction.request.url?.isFileURL == true ? .allow : .cancel)
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(frame.isMainFrame && frame.request.url?.isFileURL == true ? .grant : .deny)
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {

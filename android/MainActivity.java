@@ -58,10 +58,13 @@ public final class MainActivity extends Activity {
                 if(pending!=null||!(ORIGIN+"/").equals(r.getOrigin().toString())&&!ORIGIN.equals(r.getOrigin().toString())){r.deny();return;}
                 ArrayList<String> needs=new ArrayList<>();
                 for(String resource:r.getResources()){
-                    if(resource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE))needs.add("android.permission.CAMERA");
-                    else if(resource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE))needs.add("android.permission.RECORD_AUDIO");
-                    else{r.deny();return;}
+                    if(resource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)){
+                        if(checkSelfPermission("android.permission.CAMERA")!=PackageManager.PERMISSION_GRANTED)needs.add("android.permission.CAMERA");
+                    }else if(resource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)){
+                        if(checkSelfPermission("android.permission.RECORD_AUDIO")!=PackageManager.PERMISSION_GRANTED)needs.add("android.permission.RECORD_AUDIO");
+                    }else{r.deny();return;}
                 }
+                if(needs.isEmpty()){r.grant(r.getResources());return;}
                 pending=r;
                 requestPermissions(needs.toArray(new String[0]),CAPTURE);
             }

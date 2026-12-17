@@ -10,17 +10,32 @@ async function startStream(c){
  if(callState!==c||c.codec)return;
  enableAudio();
  c.codec=new OpusScript(HZ,1,2048,{wasm:false});
- c.codec.setBitrate(c.route===BLE?8000:20000);
+ c.codec.setBitrate(c.route===BLE?8000:24000);
  c.codec.encoderCTL(4006,0);
  const src=c.source=audio.createMediaStreamSource(c.local);
  const proc=c.proc=audio.createScriptProcessor(2048,1,1);
+ const sink=c.sink=audio.createGain();
+ sink.gain.value=0;
  let samples=[],pos=0,seq=0;
  const ratio=audio.sampleRate/HZ;
  proc.onaudioprocess=e=>{
   if(callState!==c)return;
   const input=e.inputBuffer.getChannelData(0);
-  for(;pos<input.length;pos+=ratio)samples.push(Math.max(-32768,Math.min(32767,Math.round(input[Math.floor(pos)]*32767))));
-  pos-=input.length;
+  if(c.muted){
+   pos=0;
+   return;
+  }
+  const len=input.length;
+  const step=Math.max(1,Math.floor(ratio));
+  for(;pos<len;pos+=ratio){
+   let sum=0,cnt=0;
+   const start=Math.floor(pos);
+   const end=Math.min(len,start+step);
+   for(let j=start;j<end;j++){sum+=input[j];cnt++}
+   const v=cnt?sum/cnt:input[start];
+   samples.push(Math.max(-32768,Math.min(32767,Math.round(v*32767))));
+  }
+  pos-=len;
   while(samples.length>=FRAME){
    const pcm=new Int16Array(samples.splice(0,FRAME));
    const data=c.codec.encode(new Uint8Array(pcm.buffer),FRAME);
@@ -28,32 +43,40 @@ async function startStream(c){
    else writeAudio(c,data,++seq).catch(()=>{})
   }
  };
- src.connect(proc);proc.connect(audio.destination);
+ src.connect(proc);proc.connect(sink);sink.connect(audio.destination);
  if(c.video)c.frames=setInterval(()=>{
-  const v=$('#local');if(c.hidden||!v?.videoWidth||!ws?.ok||ws.bufferedAmount>180000)return;
-  const canvas=c.canvas??=document.createElement('canvas');
-  canvas.width=320;canvas.height=Math.round(320*v.videoHeight/v.videoWidth);
-  canvas.getContext('2d').drawImage(v,0,0,canvas.width,canvas.height);
-  callPacket(c,{type:'frame',data:canvas.toDataURL('image/jpeg',.54)})
- },125);
+  const v=$('#local');
+  if(c.hidden||c.sendingFrame||!v?.videoWidth||!ws?.ok||ws.bufferedAmount>64000)return;
+  c.sendingFrame=true;
+  try{
+   const canvas=c.canvas??=document.createElement('canvas');
+   const w=280,h=Math.round(w*v.videoHeight/v.videoWidth);
+   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+   canvas.getContext('2d').drawImage(v,0,0,w,h);
+   callPacket(c,{type:'frame',data:canvas.toDataURL('image/jpeg',.46)})
+  }finally{c.sendingFrame=false}
+ },160);
  clearTimeout(c.timeout);c.since=Date.now();c.last=Date.now();tone('connect');render();
- c.watch=setInterval(()=>{if(Date.now()-c.last>12000)endCall(true,'Нет звука от собеседника. Проверьте соединение.')},2000)
+ c.watch=setInterval(()=>{if(Date.now()-c.last>15000)endCall(true,'Нет звука от собеседника. Проверьте соединение.')},2500)
 }
 function stopStream(c){
  clearInterval(c.frames);clearInterval(c.watch);c.source?.disconnect();
  if(c.proc){c.proc.onaudioprocess=null;c.proc.disconnect()}
+ c.sink?.disconnect();
  c.codec?.delete();c.codec=null
 }
 function playPacket(c,data){
- if(c!==callState||!c.codec||!data?.length||data.length>256)return;
+ if(c!==callState||!c.codec||!data?.length||data.length>320)return;
  c.last=Date.now();
  if(c.silent)return;
+ enableAudio();
  try{
   const out=c.codec.decode(data);
   const pcm=new Int16Array(out.buffer,out.byteOffset,out.byteLength/2);
   const clip=audio.createBuffer(1,pcm.length,HZ),samples=clip.getChannelData(0);
   for(let n=0;n<pcm.length;n++)samples[n]=pcm[n]/32768;
-  if(!c.next||c.next<audio.currentTime||c.next>audio.currentTime+.45)c.next=audio.currentTime+.095;
+  const now=audio.currentTime;
+  if(!c.next||c.next<now-.02||c.next>now+.36)c.next=now+.06;
   const node=audio.createBufferSource();node.buffer=clip;node.connect(audio.destination);node.start(c.next);c.next+=clip.duration
  }catch{}
 }

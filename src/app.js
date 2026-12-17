@@ -105,6 +105,10 @@ async function act(route){
   case 'end':return endCall();
   case 'accept':return acceptCall();
   case 'camera':case 'mute':case 'speaker':return toggleMedia(a);
+  case 'flip':return flipCamera();
+  case 'copyHandle':
+   if(navigator.clipboard)await navigator.clipboard.writeText('@'+me.user).catch(()=>{});
+   return toast('Скопировано: @'+me.user);
   default:if(Object.hasOwn(pages,a))go(route)
  }
 }
@@ -139,7 +143,7 @@ root.onsubmit=async e=>{
   if(page==='edit'){
    if(session&&me.user!==user){user=user.toLowerCase();try{await api('rename',{alias:user})}catch(e){error.textContent=e.message;return}}
    me={...draft,name:data.name.trim()||user,user,bio:data.bio.trim()};
-   await persist();shareProfile(link);go('me',true);toast('Изменения сохранены');return
+   await persist();shareProfile(link);syncPortraits();go('me',true);toast('Изменения сохранены');return
   }
   salt=locked?.salt||base64(random(16));key=await vaultKey(data.pass,salt);
   if(locked){

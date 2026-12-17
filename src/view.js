@@ -28,7 +28,7 @@ function callsPage(){
  return head('Звонки',ic('contacts','users-round','Контакты'))+`<div class="scroll inset">${search('Найти звонок')}${calls.map(([i,kind,t,v])=>`<div class="row find" data-q="${esc(people[i].name)} ${people[i].user}">${btn('person:'+i,ava(people[i],52,true)+`<span class="copy"><b>${esc(people[i].name)}</b><small class="${kind==='Пропущенный'?'miss':''}">${I('phone-'+({Исходящий:'outgoing',Пропущенный:'missed',Входящий:'incoming'})[kind],15)} ${kind}</small></span>`,'who')}<time>${t}</time>${ic((v?'video:':'audio:')+i,v?'video':'phone','Повторить звонок','plain')}</div>`).join('')}<p class="empty" ${calls.length?"hidden":""}>Здесь появятся ваши звонки</p></div>`+nav('calls')
 }
 function photo(pic,alt,c=''){
- const style=allowedPhoto(pic)?`style="background-image:url(${pic})"`:'';
+ const style=allowedPhoto(pic)?`style="background-image:url('${pic}')"`:'';
  return `<span role="img" aria-label="${esc(alt)}" class="photo ${c}" ${style}>${style?'':c==='banner'?'':esc(Array.from(alt||'?')[0].toUpperCase())}</span>`
 }
 function join(){
@@ -70,7 +70,7 @@ function profile(own=false){
  const i=index,p=own?me:people[i],has=saved.includes(i);
  const action=(a,k,t)=>btn(a+':'+i,I(k,23)+t,'action');
  return `<div class="scroll profile"><div class="cover">${photo(p.cover,'Баннер','banner')}<div>${own?ic('edit','pencil','Изменить профиль'):ic('back','chevron-left','Назад')}</div></div>
- ${ava(p,108)}<h2>${esc(p.name)}</h2><div class="handle">@${esc(p.user)}</div>
+ ${ava(p,108)}<h2>${esc(p.name)}</h2>${own?btn('copyHandle','@'+esc(p.user),'handle copyable','Скопировать юзернейм'):`<div class="handle">@${esc(p.user)}</div>`}
  <p>${esc(p.bio)}</p><div class="inset">
  ${own?line('contacts','users-round','Контакты',saved.length)+line('sounds',sounds?'volume-2':'volume-x','Звуки',sounds?'Вкл':'Выкл')+line('privacy','shield-check','Защита сообщений')+line('notifications','bell','Уведомления')+line('docs','info','Условия и данные')+line('mode','globe',online?'Перейти на Bluetooth':session?'Перейти в интернет':'Войти через Google')+line('lock','lock-keyhole','Заблокировать')+(session?line('logout','user-round','Выйти из сети'):'')+line('erase','x',session?'Удалить аккаунт':'Удалить локальный профиль'):
  `<div class="actions">${action('chat','message-circle','Написать')}${action('audio','phone','Звонок')}${action('video','video','Видео')}</div>
@@ -92,9 +92,9 @@ function callView(){
  return `<div class="conversation ${live?'live':''}"><video autoplay playsinline id="remote" class="stream" ${live&&!c.picture?'':'hidden'}></video>
  ${c.picture?`<img id="picture" alt="Видеозвонок" class="stream" src="${c.picture}">`:''}<div class="callMain"><div class="secure">${c.route} · ${c.video?'Видеозвонок':'Аудиозвонок'}</div>${live?'':`<div class="sound">${ava(p,154)}</div>`}
  <h2>${esc(p.name)}</h2><div class="duration">${duration()}</div>
- <video id="local" autoplay muted playsinline class="selfview" ${c.video&&c.local&&!c.hidden?'':'hidden'}></video></div>
+ <video id="local" autoplay muted playsinline class="selfview ${c.facing==='environment'?'back':''}" ${c.video&&c.local&&!c.hidden?'':'hidden'}></video></div>
  <div class="controls">${c.local?ic('mute',c.muted?'mic-off':'mic','Микрофон',c.muted?'round primary':'round',25)+
- (c.video?ic('camera',c.hidden?'video-off':'video','Камера',c.hidden?'round primary':'round',25):'')+
+ (c.video?ic('camera',c.hidden?'video-off':'video','Камера',c.hidden?'round primary':'round',25)+ic('flip','switch-camera','Перевернуть камеру','round',25):'')+
  ic('speaker',c.silent?'volume-x':'volume-2','Звук',c.silent?'round primary':'round',25):c.incoming&&c.phase==='Входящий вызов'?btn('accept',I('phone')+'Принять','round primary answer'):''}
  ${ic('end','phone','Завершить','round end',26)}</div></div>`
 }

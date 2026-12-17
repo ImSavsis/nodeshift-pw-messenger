@@ -34,7 +34,7 @@ function opusRuntime(){
  return src.slice(0,start)+'function yb(a){'+wrappers.join('')+'throw Error("Unknown Opus binding")}\n'+src.slice(end)
 }
 
-const codec="const OpusScript=(()=>{const module={exports:{}},exports=module.exports;"+opusRuntime()+";const load=module.exports,require=()=>load,Buffer={from:arr=>arr.slice()};"+read(opus+'index.js')+";return module.exports})();";
+const codec="const OpusScript=(()=>{const module={exports:{}},exports=module.exports;"+opusRuntime()+";const load=module.exports,require=()=>load,Buffer={from:arr=>Uint8Array.from(arr)};"+read(opus+'index.js')+";return module.exports})();";
 const code=['crypto','link','media','stream','network','docs','view','app'].map(n=>read('src/'+n+'.js')).join('\n');
 const html=`<!doctype html>
 <html lang="ru"><head>

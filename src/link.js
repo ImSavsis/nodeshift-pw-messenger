@@ -165,7 +165,7 @@ async function sendMessage(text,pic=null){
  if(pic&&people[i].via===BLE)return toast('Для фото нужно подключиться по Wi-Fi');
  const item=[text,time(),true,pic,true,base64(random(18))];
  chats[i].push(item);bump(i);
- await persist();forward(i,item);if(chats[i].length===1)sendPortrait(i);tone('send');
+ await persist();forward(i,item);sendPortrait(i);tone('send');
  if(page==='chat'&&index===i)refreshMessage()
 }
 

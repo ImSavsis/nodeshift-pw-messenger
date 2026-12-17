@@ -8,14 +8,24 @@ function openExternal(url){
  else window.open(url,'_blank','noopener')
 }
 async function api(route,body={}){
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),13000);
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
  let response;
  try{
   response=await fetch(API+route,{method:'POST',headers:{'Content-Type':'application/json',...(session?{Authorization:'Bearer '+session.token}:{})},body:JSON.stringify(body),signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'})
- }catch{throw Error('Сервер недоступен. Проверьте интернет.')}finally{clearTimeout(timeout)}
- const result=await response.json();
+ }catch(err){
+  if(err?.name==='AbortError')throw Error('Сервер не отвечает. Попробуйте ещё раз.');
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)throw Error('Нет подключения к интернету.');
+  throw Error('Сервер недоступен. Проверьте интернет.')
+ }finally{clearTimeout(timeout)}
+ const text=await response.text();
+ let result={};
+ try{result=JSON.parse(text)}catch{}
  if(result.taken)return result;
- if(!response.ok)throw Error(result.error||'Ошибка сервера');
+ if(!response.ok){
+  const e=Error(result.error||(response.status===429?'Слишком много попыток. Подождите минуту.':'Ошибка сервера ('+response.status+')'));
+  e.status=response.status;
+  throw e
+ }
  return result
 }
 function authScreen(){
@@ -57,7 +67,7 @@ async function beginLogin(data){
   if(login!==f||page!=='auth')return;
   login={...result,verifier,alias,id,pass:data.pass,until:Date.now()+300000};
   render();openExternal(API+'oauth/open?state='+login.state);setTimeout(checkLogin,1400)
- }catch(e){toast(e.message);captchaImage()}
+ }catch(e){toast(e.message);if(e.status!==429)captchaImage()}
 }
 async function checkLogin(){
  const f=login;
@@ -76,6 +86,7 @@ async function checkLogin(){
  }catch(e){toast(e.message);if(login===f)cancelAuth()}finally{f.busy=false}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkLogin();if(online&&!ws)connectNet()}});
+window.addEventListener('online',()=>{if(online&&!ws)connectNet()});
 function stopNet(){
  clearTimeout(retryTimer);const old=ws;ws=null;old?.close();
  for(const p of people)if(p.via===NET)delete p.via
@@ -87,7 +98,8 @@ function toggleMode(){
  persist();go(online?'chats':'near',true)
 }
 function modeButton(){
- return btn('mode',I(online?'wifi':'bluetooth',17)+(online?'Интернет':'Рядом'),'mode',online?'Переключиться на Bluetooth':'Переключиться на интернет')
+ const label=online?(ws?.ok?'Интернет':'Сеть…'):'Рядом';
+ return btn('mode',I(online?'wifi':'bluetooth',17)+label,'mode'+(online&&ws?.ok?' up':online?' connecting':''),online?'Переключиться на режим рядом (Bluetooth/Wi-Fi)':'Переключиться на интернет')
 }
 function netPerson(pub,alias){
  let i=people.findIndex(p=>p.pub===pub);
@@ -115,34 +127,44 @@ function connectNet(){
  const socket=ws=new WebSocket(API.replace('https:','wss:')+'live');
  socket.onopen=()=>socket.send(JSON.stringify({token:session.token}));
  socket.onmessage=e=>{
+  if(ws!==socket)return;
+  let packet;
+  try{packet=JSON.parse(e.data)}catch{return}
+  if(packet.type==='ready'){
+   socket.ok=true;
+   for(let i=0;i<people.length;i++)if(people[i].net){
+    people[i].via=NET;
+    for(const m of chats[i])if(m[2]&&m[4])forward(i,m)
+   }
+   const indicator=$('.mode');
+   if(indicator){indicator.classList.add('up');indicator.classList.remove('connecting');indicator.lastChild.textContent='Интернет'}
+   if(page==='chat'&&!$('.compose input')?.value)render();
+   return
+  }
+  if(packet.type==='missing')return toast('Пользователь сменил устройство. Найдите его заново.');
+  if(packet.type==='offline'){if(callState&&people[callState.i].pub===packet.dest)endCall(false,'Пользователь не в сети');return}
+  if(packet.type==='full')return toast('Очередь заполнена. Повторите позже.');
+  // Ephemeral packets (audio/video frames, call signaling) run immediately without blocking behind persistent messages
+  if(!packet.id){
+   readNet(packet).catch(()=>{});
+   return
+  }
   netRx=netRx.then(async()=>{
    if(ws!==socket)return;
-   const packet=JSON.parse(e.data);
-   if(packet.type==='ready'){
-    socket.ok=true;
-    for(let i=0;i<people.length;i++)if(people[i].net){
-     people[i].via=NET;
-     for(const m of chats[i])if(m[2]&&m[4])forward(i,m)
-    }
-    const indicator=$('.mode');if(indicator)indicator.classList.add('up');
-    if(page==='chat'&&!$('.compose input')?.value)render();
-    return
-   }
-   if(packet.type==='missing')return toast('Пользователь сменил устройство. Найдите его заново.');
-   if(packet.type==='offline'){if(callState&&people[callState.i].pub===packet.dest)endCall(false,'Пользователь не в сети');return}
-   if(packet.type==='full')return toast('Очередь заполнена. Повторите позже.');
    await readNet(packet)
   }).catch(()=>toast('Не удалось открыть входящее сообщение'))
  };
  socket.onclose=e=>{
   if(ws!==socket)return;
-  ws=null;$('.mode')?.classList.remove('up');
+  ws=null;
+  const indicator=$('.mode');
+  if(indicator){indicator.classList.remove('up');if(online){indicator.classList.add('connecting');indicator.lastChild.textContent='Сеть…'}}
   if(callState)endCall(false,'Связь прервалась');
   if(e.code===4001){session=null;online=false;stopNet();persist();go('me',true);toast('Сеанс завершён. Повторите вход.');return}
-  if(online)retryTimer=setTimeout(connectNet,3500+Math.random()*1600)
+  if(online)retryTimer=setTimeout(connectNet,2500+Math.random()*1200)
  }
 }
-const pairKeys=new Map();
+const pairKeys=new Map(),portraitSent=new Set();
 async function peerKeys(pub){
  if(!pairKeys.has(pub))pairKeys.set(pub,sessionKeys(account,pub,'internet','v2'));
  return pairKeys.get(pub)
@@ -150,8 +172,19 @@ async function peerKeys(pub){
 function internetSend(i,m,save=false){
  const socket=ws,p=people[i];
  if(!socket?.ok||!p?.net||p.blocked)return;
- const stream=['opus','frame'].includes(m.type);
- if(stream&&socket.bufferedAmount>240000)return;
+ const stream=m.type==='opus'||m.type==='frame';
+ if(stream){
+  const limit=m.type==='frame'?64000:180000;
+  if(socket.bufferedAmount>limit)return;
+  (async()=>{
+   if(socket!==ws||socket.readyState!==1)return;
+   const keys=await peerKeys(p.pub);
+   const envelope={...m,at:Date.now(),nonce:base64(random(16))};
+   const box=await encrypt(keys.send,envelope);
+   if(socket===ws&&socket.readyState===1&&socket.bufferedAmount<=limit*2)socket.send(JSON.stringify({dest:p.pub,box,save:false}))
+  })().catch(()=>{});
+  return
+ }
  netTx=netTx.then(async()=>{
   if(socket!==ws)return;
   const keys=await peerKeys(p.pub);
@@ -167,8 +200,8 @@ async function readNet({sender,alias,box,id}){
  const keys=await peerKeys(sender),m=await decrypt(keys.receive,box);
  if(!online||!m.nonce)return; if(seen.has(m.nonce)){if(id&&ws?.readyState===1)ws.send(JSON.stringify({received:id}));return}
  seen.add(m.nonce);if(seen.size>6000)seen.delete(seen.values().next().value);
- if(!['text','ack'].includes(m.type)&&Math.abs(Date.now()-m.at)>90000)return;
- if(!['text','invite'].includes(m.type)&&!people.some(p=>p.pub===sender))return;
+ if(!['text','ack','profile'].includes(m.type)&&Math.abs(Date.now()-m.at)>90000)return;
+ if(!['text','invite','profile'].includes(m.type)&&!people.some(p=>p.pub===sender))return;
  const i=netPerson(sender,alias),p=people[i];if(p.blocked)return;
  if(typeof m.name==='string'){p.name=m.name.slice(0,26);p.bio=String(m.bio||'').slice(0,80)}
  if(m.type==='text'){
@@ -180,20 +213,36 @@ async function readNet({sender,alias,box,id}){
    await persist();tone('receive');notifyDevice(false);
    if(reading||page==='chats')refreshMessage();else toast('Сообщение от @'+alias)
   }
-  internetSend(i,{type:'ack',id:m.id},true)
+  internetSend(i,{type:'ack',id:m.id},true);
+  sendPortrait(i)
  }else if(m.type==='ack'){
   const item=chats[i].find(x=>x[2]&&x[5]===m.id);
   if(item&&item[4]){item[4]=false;await persist();if(page==='chat'||page==='chats')refreshMessage()}
  }else if(m.type==='profile'){
-  if(allowedPhoto(m.pic))p.pic=m.pic;
-  if(allowedPhoto(m.cover))p.cover=m.cover;
-  persist();if(page==='person'&&index===i)render();if(page==='chat'&&index===i){const av=document.querySelector('.who .ava');if(av)av.outerHTML=ava(p,43)}
- }else if(m.type==='invite'||callState?.i===i)await onSignal(i,m);
+  if('pic' in m)p.pic=allowedPhoto(m.pic)?m.pic:null;
+  if('cover' in m)p.cover=allowedPhoto(m.cover)?m.cover:null;
+  persist();
+  if(['person','chats','contacts','calls','near'].includes(page))render();
+  if(page==='chat'&&index===i){const av=document.querySelector('.who .ava');if(av)av.outerHTML=ava(p,43)}
+  if(page==='call'&&callState?.i===i){const av=document.querySelector('.sound .ava');if(av)av.outerHTML=ava(p,154)}
+ }else if(m.type==='invite'||callState?.i===i){
+  if(m.type==='invite')sendPortrait(i);
+  await onSignal(i,m)
+ }
  if(id&&ws?.readyState===1)ws.send(JSON.stringify({received:id}))
 }
-function sendPortrait(i){
- if(!online||!people[i]?.net)return;
- for(const k of ['pic','cover'])if(me[k])internetSend(i,{type:'profile',[k]:me[k]},true)
+function sendPortrait(i,force=false){
+ const p=people[i];
+ if(!online||!ws?.ok||!p?.net||p.blocked)return;
+ if(!force&&portraitSent.has(p.pub))return;
+ portraitSent.add(p.pub);
+ if(me.pic||force)internetSend(i,{type:'profile',name:me.name,bio:me.bio,pic:me.pic||null},true);
+ if(me.cover||force)internetSend(i,{type:'profile',cover:me.cover||null},true)
+}
+function syncPortraits(){
+ portraitSent.clear();
+ if(!online||!ws?.ok)return;
+ for(let i=0;i<people.length;i++)if(people[i]?.net)sendPortrait(i,true)
 }
 function askNotifications(){
  if(window.Native)window.Native.notifications?.();

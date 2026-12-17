@@ -187,7 +187,7 @@ async function readNet({sender,alias,box,id}){
  }else if(m.type==='profile'){
   if(allowedPhoto(m.pic))p.pic=m.pic;
   if(allowedPhoto(m.cover))p.cover=m.cover;
-  persist();if(page==='person'&&index===i)render();if(page==='chat'&&index===i){const av=.who .ava;if(av)av.outerHTML=ava(p,43)}
+  persist();if(page==='person'&&index===i)render();if(page==='chat'&&index===i){const av=document.querySelector('.who .ava');if(av)av.outerHTML=ava(p,43)}
  }else if(m.type==='invite'||callState?.i===i)await onSignal(i,m);
  if(id&&ws?.readyState===1)ws.send(JSON.stringify({received:id}))
 }

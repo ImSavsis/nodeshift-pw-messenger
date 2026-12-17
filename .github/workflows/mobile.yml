@@ -65,6 +65,7 @@ jobs:
           node-version: 22
       - run: npm ci --ignore-scripts
       - run: node build.cjs
+      - run: node --test tests/*.test.mjs
       - run: command -v xcodegen || brew install xcodegen
         env:
           HOMEBREW_NO_AUTO_UPDATE: 1

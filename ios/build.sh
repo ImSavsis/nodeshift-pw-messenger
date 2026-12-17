@@ -15,6 +15,7 @@ app=build/Build/Products/Release-iphoneos/Messenger.app
 test -s "$app/nodeshift.pw.html"
 test -s "$app/Assets.car"
 /usr/libexec/PlistBuddy -c "Add :NSBonjourServices array" -c "Add :NSBonjourServices:0 string _nsmsg._tcp" -c "Add :NSCameraUsageDescription string Видеозвонки" -c "Add :NSMicrophoneUsageDescription string Аудиозвонки" "$app/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleURLTypes array" -c "Add :CFBundleURLTypes:0 dict" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string nsmsgpw" "$app/Info.plist"
 plutil -lint "$app/Info.plist"
 lipo "$app/Messenger" -verify_arch arm64
 mkdir -p Payload

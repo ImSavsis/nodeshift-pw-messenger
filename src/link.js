@@ -77,7 +77,7 @@ function onNative(via,type,data){
  if(type==='ready'&&l.state==='search'){
   l.state='hello';l.put(base64(bytes(JSON.stringify({pub:account.pub,nonce:l.nonce}))));
   if(page==='near')render()
- }else if(type==='data')l.get(data)
+ }else if(type==='data'){if(via===BLE&&data.length!==28)readAudio(l,decode(data)).catch(()=>{});else l.get(data)}
 }
 window.onLAN=(...a)=>onNative(WIFI,...a);
 window.onRadio=(...a)=>onNative(BLE,...a);
@@ -142,7 +142,7 @@ async function receive(l,data){
    const reading=page==='chat'&&index===i;
    if(!reading)unread[i]=(unread[i]||0)+1;
    await persist();
-   tone('receive');
+   tone('receive');notifyDevice(false);
    if(reading||page==='chats')refreshMessage();
    else toast('Сообщение от @'+people[i].user)
   }
@@ -150,18 +150,22 @@ async function receive(l,data){
  }else if(m.type==='ack'){
   const item=chats[i].find(x=>x[2]&&x[5]===m.id);
   if(item){item[4]=false;persist();if(page==='chat'||page==='chats')refreshMessage()}
- }else if(l.via===WIFI)await onSignal(i,m)
+ }else await onSignal(i,m)
 }
 function bump(i){order=[i,...order.filter(x=>x!==i)]}
 function forward(i,[text,,out,pic,,id]){
+ if(online){if(people[i].net)internetSend(i,{type:'text',id,text,pic},true);return}
  if(link?.i!==i||!out||(pic&&link.via!==WIFI))return;
  transmit({type:'text',id,text,pic})
 }
 async function sendMessage(text,pic=null){
  const i=index;
+ if(people[i].blocked)return toast('Контакт заблокирован');
+ if(online&&!people[i].net)return toast('Найдите собеседника по нику или переключитесь на Bluetooth');
  if(pic&&people[i].via===BLE)return toast('Для фото нужно подключиться по Wi-Fi');
  const item=[text,time(),true,pic,true,base64(random(18))];
  chats[i].push(item);bump(i);
- await persist();forward(i,item);tone('send');
+ await persist();forward(i,item);if(chats[i].length===1)sendPortrait(i);tone('send');
  if(page==='chat'&&index===i)refreshMessage()
 }
+

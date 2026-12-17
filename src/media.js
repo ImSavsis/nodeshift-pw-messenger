@@ -23,20 +23,23 @@ function tone(type){
   osc.connect(gain);gain.connect(audio.destination);osc.start(t);osc.stop(t+duration+.01)
  })
 }
-function dial(i,video,incoming=false){
- if(people[i].via!==WIFI)return toast('Соедините телефоны через «Рядом» по Wi-Fi');
+function dial(i,video,incoming=false,cid=base64(random(16))){
+ const route=people[i].via;
+ if(!route||people[i].blocked||(route===NET&&!ws?.ok))return toast('Нет соединения с собеседником');
+ if(route===BLE&&video)return toast('Для видео подключитесь по Wi-Fi или через интернет');
+ if(incoming)notifyDevice(true);
  if(callState)return;
- const c=callState={i,video,incoming,phase:incoming?'Входящий вызов':'Вызов…',candidates:[],muted:false,hidden:false,silent:false};
+ const c=callState={i,video,incoming,route,cid,phase:incoming?'Входящий вызов':'Вызов…',candidates:[],muted:false,hidden:false,silent:false};
  go('call:'+i);
  const ring=()=>tone(incoming?'ring':'dial');
  ring();c.ring=setInterval(ring,2400);
  c.timeout=setTimeout(()=>endCall(true,'Нет ответа'),45000);
- if(!incoming)transmit({type:'invite',video})
+ if(!incoming)callPacket(c,{type:'invite',video})
 }
 function endCall(notify=true,reason){
  const c=callState;if(!c)return;
- callState=null;
- if(notify)transmit({type:'bye'});
+ callState=null;stopStream(c);
+ if(notify)callPacket(c,{type:'bye'});
  clearInterval(c.ring);clearTimeout(c.timeout);
  c.local?.getTracks().forEach(t=>t.stop());c.pc?.close();
  calls.unshift([c.i,c.incoming?(c.since?'Входящий':'Пропущенный'):'Исходящий',time(),c.video]);
@@ -49,9 +52,10 @@ async function capture(c){
   const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:c.video?{facingMode:'user',width:{ideal:640},height:{ideal:480}}:false});
   if(c!==callState){stream.getTracks().forEach(t=>t.stop());return false}
   c.local=stream;
+  if(c.route!==WIFI){attachMedia();return true}
   const pc=c.pc=new RTCPeerConnection({iceServers:[]});
   stream.getTracks().forEach(t=>pc.addTrack(t,stream));
-  pc.onicecandidate=e=>{if(e.candidate&&c===callState)transmit({type:'ice',candidate:e.candidate.toJSON()})};
+  pc.onicecandidate=e=>{if(e.candidate&&c===callState)callPacket(c,{type:'ice',candidate:e.candidate.toJSON()})};
   pc.ontrack=e=>{if(c===callState){c.remote=e.streams[0];attachMedia()}};
   pc.onconnectionstatechange=()=>{
    if(c!==callState)return;
@@ -74,18 +78,26 @@ function attachMedia(){
 }
 async function acceptCall(){
  const c=callState;
- if(c?.incoming&&await capture(c))transmit({type:'accept'})
+ if(c?.incoming&&await capture(c)){callPacket(c,{type:'accept'});if(c.route!==WIFI)await startStream(c)}
 }
 async function onSignal(i,m){
  const c=callState;
- if(m.type==='invite'&&!c)return dial(i,m.video===true,true);
+ if(typeof m.cid!=='string'||m.cid.length!==24)return;
+ if(m.type==='invite'&&!c)return dial(i,m.video===true,true,m.cid);
+ if(c?.cid!==m.cid)return;
  if(!c||i!==c.i)return;
+ if(m.type==='opus'&&c.route===NET&&typeof m.data==='string'&&m.data.length<500)return playPacket(c,decode(m.data));
+ if(m.type==='frame'&&c.route===NET&&c.video&&allowedPhoto(m.data)){
+  const first=!c.picture;c.picture=m.data;
+  if(first)render();else if($('#picture'))$('#picture').src=m.data;return
+ }
  if(m.type==='bye')return endCall(false);
  try{
-  if(m.type==='accept'&&!c.incoming&&!c.pc){
+  if(m.type==='accept'&&!c.incoming&&!c.pc&&!c.local){
    if(!await capture(c))return;
+   if(c.route!==WIFI)return await startStream(c);
    await c.pc.setLocalDescription(await c.pc.createOffer());
-   if(c===callState)transmit({type:'offer',sdp:c.pc.localDescription.sdp})
+   if(c===callState)callPacket(c,{type:'offer',sdp:c.pc.localDescription.sdp})
   }
   if(m.type==='ice'){
    if(!c.pc?.remoteDescription){if(c.candidates.length<100)c.candidates.push(m.candidate)}
@@ -97,7 +109,7 @@ async function onSignal(i,m){
    c.candidates=[];
    if(c.incoming){
     await c.pc.setLocalDescription(await c.pc.createAnswer());
-    if(c===callState)transmit({type:'answer',sdp:c.pc.localDescription.sdp})
+    if(c===callState)callPacket(c,{type:'answer',sdp:c.pc.localDescription.sdp})
    }
   }
  }catch{if(callState===c)endCall(true,'Не удалось установить звонок')}

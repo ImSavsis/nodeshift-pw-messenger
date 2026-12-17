@@ -1,10 +1,12 @@
 import UIKit
+import UserNotifications
 import WebKit
 
 @main
 @MainActor
 final class App: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey:Any] = [:]) -> Bool { url.scheme == "nsmsgpw" && url.host == "return" }
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
@@ -17,7 +19,7 @@ final class App: UIResponder, UIApplicationDelegate {
 }
 
 @MainActor
-final class MessengerController: UIViewController, WKNavigationDelegate, WKUIDelegate {
+final class MessengerController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UNUserNotificationCenterDelegate {
     private let radio = Radio()
     private let lan = LocalLink()
     override var preferredStatusBarStyle: UIStatusBarStyle { .lightContent }
@@ -30,6 +32,8 @@ final class MessengerController: UIViewController, WKNavigationDelegate, WKUIDel
         config.mediaTypesRequiringUserActionForPlayback = []
         config.userContentController.add(radio, name: "ble")
         config.userContentController.add(lan, name: "lan")
+        config.userContentController.add(self, name: "system")
+        UNUserNotificationCenter.current().delegate = self
         let web = WKWebView(frame: .zero, configuration: config)
         radio.web = web; lan.web = web; web.uiDelegate = self
         web.navigationDelegate = self
@@ -47,6 +51,31 @@ final class MessengerController: UIViewController, WKNavigationDelegate, WKUIDel
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         decisionHandler(navigationAction.request.url?.isFileURL == true ? .allow : .cancel)
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.isFileURL == true,
+              let info = message.body as? [String:String] else { return }
+        if let text = info["url"], let url = URL(string:text), url.scheme == "https",
+           (text == "https://nodeshift.space/" || text.hasPrefix("https://i.savsis.xyz/messenger/oauth/open?state=")) {
+            UIApplication.shared.open(url)
+            return
+        }
+        let center = UNUserNotificationCenter.current()
+        if info["action"] == "allow" {
+            center.requestAuthorization(options: [.alert,.sound,.badge]) { _,_ in }
+            return
+        }
+        let call = info["action"] == "call"
+        guard call || UIApplication.shared.applicationState != .active else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "nodeshift.pw"
+        content.body = call ? "Входящий вызов" : "Новое сообщение"
+        content.sound = .default
+        center.add(UNNotificationRequest(identifier: call ? "call" : "message", content:content, trigger:nil))
+    }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner,.sound])
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

@@ -1,6 +1,6 @@
 package pw.nodeshift.messenger;
 
-import android.app.Activity;
+import android.app.*;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -38,6 +38,7 @@ public final class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){ return true; }
             @Override public WebResourceResponse shouldInterceptRequest(WebView w,WebResourceRequest r){
+                if(r.getUrl().toString().startsWith("https://i.savsis.xyz/messenger/"))return null;
                 if((ORIGIN+"/").equals(r.getUrl().toString())){
                     try{return new WebResourceResponse("text/html","UTF-8",getAssets().open("nodeshift.pw.html"));}
                     catch(Exception ignored){}
@@ -68,6 +69,7 @@ public final class MainActivity extends Activity {
         });
         radio=new Radio(this,web);
         lan=new LocalLink(this,web);
+        web.addJavascriptInterface(new Bridge(),"Native");
         web.addJavascriptInterface(radio,"Radio");
         web.addJavascriptInterface(lan,"LocalLink");
         setContentView(web);
@@ -87,6 +89,32 @@ public final class MainActivity extends Activity {
         super.onActivityResult(code,result,data);
         if(code==PICK&&picker!=null){
             picker.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));picker=null;
+        }
+    }
+    public final class Bridge {
+        @JavascriptInterface public void open(String url){
+            if(!url.matches("https://i[.]savsis[.]xyz/messenger/oauth/open[?]state=[a-f0-9]{48}")&&!url.equals("https://nodeshift.space/"))return;
+            runOnUiThread(()->{
+                try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception ignored){}
+            });
+        }
+        @JavascriptInterface public void notifications(){
+            if(android.os.Build.VERSION.SDK_INT>=33)runOnUiThread(()->requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},140));
+        }
+        @JavascriptInterface public void notice(String event){
+            boolean call=event.equals("call");
+            if(!call&&web.hasWindowFocus())return;
+            if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=PackageManager.PERMISSION_GRANTED)return;
+            String channel=call?"calls":"messages";
+            NotificationManager m=getSystemService(NotificationManager.class);
+            m.createNotificationChannel(new NotificationChannel(channel,call?"Звонки":"Сообщения",NotificationManager.IMPORTANCE_HIGH));
+            PendingIntent open=PendingIntent.getActivity(MainActivity.this,0,new Intent(MainActivity.this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification n=new Notification.Builder(MainActivity.this,channel)
+                .setContentTitle("nodeshift.pw").setContentText(call?"Входящий вызов":"Новое сообщение")
+                .setSmallIcon(call?android.R.drawable.sym_call_incoming:android.R.drawable.ic_dialog_email)
+                .setCategory(call?Notification.CATEGORY_CALL:Notification.CATEGORY_MESSAGE)
+                .setContentIntent(open).setAutoCancel(true).setTimeoutAfter(call?45000:3600000).build();
+            m.notify(call?20:21,n);
         }
     }
     @Override public void onBackPressed(){web.evaluateJavascript("window.backAction?.()",null);}

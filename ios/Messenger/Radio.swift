@@ -18,10 +18,10 @@ final class Radio: NSObject, WKScriptMessageHandler, CBCentralManagerDelegate, C
         switch info["cmd"] {
         case "stop": stop()
         case "send":
-            guard let data = Data(base64Encoded: value), data.count == 20 else { return }
-            if let remote, let incoming, remote.canSendWriteWithoutResponse {
+            guard let data = Data(base64Encoded: value), (data.count == 20 || data.count == 89) else { return }
+            if let remote, let incoming, remote.canSendWriteWithoutResponse, data.count <= remote.maximumWriteValueLength(for: .withoutResponse) {
                 remote.writeValue(data, for: incoming, type: .withoutResponse)
-            } else if let host, let outgoing, let client {
+            } else if let host, let outgoing, let client, data.count <= client.maximumUpdateValueLength {
                 host.updateValue(data, for: outgoing, onSubscribedCentrals: [client])
             }
         case "host", "join":
@@ -92,7 +92,7 @@ final class Radio: NSObject, WKScriptMessageHandler, CBCentralManagerDelegate, C
     func peripheralManager(_ manager: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
         guard manager === host else { return }
         for request in requests where request.central == client && request.characteristic.uuid == frame {
-            if let data = request.value, data.count == 20 { emit("data", data) }
+            if let data = request.value, (data.count == 20 || data.count == 89) { emit("data", data) }
         }
     }
     func centralManagerDidUpdateState(_ manager: CBCentralManager) {
@@ -132,7 +132,7 @@ final class Radio: NSObject, WKScriptMessageHandler, CBCentralManagerDelegate, C
         if peripheral === remote { emit(characteristic.isNotifying ? "ready" : "error") }
     }
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        if peripheral === remote, characteristic.uuid == frame, let data = characteristic.value, data.count == 20 {
+        if peripheral === remote, characteristic.uuid == frame, let data = characteristic.value, (data.count == 20 || data.count == 89) {
             emit("data", data)
         }
     }

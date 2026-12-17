@@ -8,3 +8,8 @@ ios/Messenger/Assets.xcassets/
 ios/Messenger/*.html
 *.jks
 .DS_Store
+*.sqlite*
+*.pem
+*.key
+*.pub
+.env

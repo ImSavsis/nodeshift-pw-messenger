@@ -53,7 +53,7 @@ function vaultIO(value){
 }
 let key,salt,locked,persistence=Promise.resolve();
 function persist(){
- const snapshot={identity:account,me,saved,people:people.map(({via,...p})=>p),chats,order,unread,calls,sounds};
+ const snapshot={identity:account,me,saved,people:people.map(({via,...p})=>p),chats,order,unread,calls,sounds,session,online};
  persistence=persistence.catch(()=>{}).then(async()=>vaultIO({salt,data:await encrypt(key,snapshot)}));
  persistence.catch(()=>toast('Не удалось сохранить данные на устройстве'));
  return persistence

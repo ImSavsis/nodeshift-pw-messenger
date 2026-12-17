@@ -34,7 +34,7 @@ public final class Radio {
         app.runOnUiThread(() -> {
             if ("stop".equals(cmd)) { close(); return; }
             if ("send".equals(cmd)) {
-                if (value.length()==28) transmit(Base64.decode(value,Base64.NO_WRAP));
+                if ((value.length()==28||value.length()==120)) transmit(Base64.decode(value,Base64.NO_WRAP));
                 return;
             }
             if (!value.matches("[0-9]{6}")) return;
@@ -141,9 +141,10 @@ public final class Radio {
             @Override public void onConnectionStateChange(BluetoothGatt g,int status,int state){
                 dispatch(tag,()->{
                     if(status!=0||state==BluetoothProfile.STATE_DISCONNECTED)event("error","");
-                    else if(state==BluetoothProfile.STATE_CONNECTED&&!g.discoverServices())event("error","");
+                    else if(state==BluetoothProfile.STATE_CONNECTED&&!g.requestMtu(185)&&!g.discoverServices())event("error","");
                 });
             }
+            @Override public void onMtuChanged(BluetoothGatt g,int mtu,int status){dispatch(tag,()->{if(frames==null&&!g.discoverServices())event("error","");});}
             @Override public void onServicesDiscovered(BluetoothGatt g,int status){
                 dispatch(tag,()->{
                     BluetoothGattService service=g.getService(room);
@@ -166,10 +167,10 @@ public final class Radio {
         };
     }
     private void packet(byte[] value){
-        if(value!=null&&value.length==20)event("data",Base64.encodeToString(value,Base64.NO_WRAP));
+        if(value!=null&&(value.length==20||value.length==89))event("data",Base64.encodeToString(value,Base64.NO_WRAP));
     }
     private void transmit(byte[] value){
-        if(frames==null||value.length!=20)return;
+        if(frames==null||(value.length!=20&&value.length!=89))return;
         dispatch(session,()->{
             frames.setValue(value);
             if(peer!=null)server.notifyCharacteristicChanged(peer,frames,false);

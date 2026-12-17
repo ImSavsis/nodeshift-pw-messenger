@@ -51,6 +51,23 @@ function vaultIO(value){
   }
  })
 }
+function keyIO(op,value){
+ return new Promise(resolve=>{
+  try{
+   const req=indexedDB.open('nodeshift-messenger',1);
+   req.onupgradeneeded=()=>req.result.createObjectStore('local');
+   req.onerror=()=>resolve(null);
+   req.onsuccess=()=>{
+    const db=req.result;
+    const tx=db.transaction('local',op==='get'?'readonly':'readwrite');
+    const store=tx.objectStore('local');
+    const r=op==='set'?store.put(value,'autoKey'):op==='del'?store.delete('autoKey'):store.get('autoKey');
+    tx.oncomplete=()=>{db.close();resolve(op==='get'?r.result:true)};
+    tx.onabort=()=>{db.close();resolve(null)}
+   }
+  }catch{resolve(null)}
+ })
+}
 let key,salt,locked,persistence=Promise.resolve();
 function persist(){
  const snapshot={identity:account,me,saved,people:people.map(({via,...p})=>p),chats,order,unread,calls,sounds,session,online};

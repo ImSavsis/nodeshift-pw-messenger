@@ -55,7 +55,7 @@ function createService(dbFile,key){
    if(!url.pathname.startsWith(path))return err('Не найдено',404);
    const ip=hash(req.headers['x-real-ip']||req.socket.remoteAddress||'');
    const slow=()=>err('Слишком много попыток. Попробуйте позже.',429);
-   if(route==='health')return reply(200,{service:'nodeshift.pw',version:'0.3.2',online:sessions.size});
+   if(route==='health')return reply(200,{service:'nodeshift.pw',version:'0.3.3',online:sessions.size});
    if(!rate('api'+ip,600))return slow();
    if(route==='oauth/open'&&req.method==='GET'){
     const state=q.get('state'),f=flows.get(state);
@@ -184,7 +184,8 @@ function createService(dbFile,key){
     const target=sessions.get(dest),id=random();
     if(save){
      if(!rate('mail'+u.sub,240)||!rate('mailTotal',1200)||query('SELECT count(*) n FROM pending WHERE dest=?').get(dest).n>=98||query('SELECT count(*) n FROM pending').get().n>=4000||query('SELECT coalesce(sum(length(box)),0) n FROM pending WHERE dest=?').get(dest).n+box.length>4800000)return emit(ws,{type:'full'});
-     query('INSERT INTO pending VALUES (?,?,?,?,?)').run(id,dest,u.pub,box,Date.now()+7*day)
+     query('INSERT INTO pending VALUES (?,?,?,?,?)').run(id,dest,u.pub,box,Date.now()+7*day);
+     if(typeof msg.mid==='string'&&msg.mid.length<=64)emit(ws,{type:'stored',mid:msg.mid});
     }
     if(!target){
      if(!save){log('[ws] OFFLINE @'+destRow.alias+' from @'+u.alias);emit(ws,{type:'offline',dest})}

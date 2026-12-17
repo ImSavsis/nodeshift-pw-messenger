@@ -14,8 +14,9 @@ const search=(text)=>`<label class="search">${I('search',20)}<input aria-label="
 const rowName=(i)=>`<b>${esc(people[i].name)}</b><small>@${people[i].user}</small>`;
 function chatRow(i){
  const p=people[i], [txt,t,out,media,pending]=chats[i].at(-1);
+ const markIcon=out?(pending===true?I('clock-3',16):pending==='sent'?I('check',17):I('check-check',17)):'';
  return `<div class="row find" data-q="${esc(p.name)} ${p.user} ${esc(txt)}">${btn('person:'+i,ava(p,56,true),'face','Профиль '+p.name)}
- ${btn('chat:'+i,`<span class="copy"><b>${esc(p.name)}</b><small>${pending?I('clock-3',15)+' Ждёт связи · ':out?'Вы: ':''}${media?I('image',15)+' ':''}${esc(txt)}</small></span><span class="meta"><time>${t}</time>${unread[i]?'<em>'+unread[i]+'</em>':out&&!pending?I('check-check',17):''}</span>`,'rowbody')}</div>`
+ ${btn('chat:'+i,`<span class="copy"><b>${esc(p.name)}</b><small>${pending===true?I('clock-3',15)+' Отправка · ':out?'Вы: ':''}${media?I('image',15)+' ':''}${esc(txt)}</small></span><span class="meta"><time>${t}</time>${unread[i]?'<em>'+unread[i]+'</em>':markIcon}</span>`,'rowbody')}</div>`
 }
 const userField=value=>`<label>Юзернейм<span class="field"><span>@</span><input name="user" aria-label="Юзернейм" value="${esc(value)}" placeholder="ваше_имя" maxlength="24" autocorrect="off" autocapitalize="none" spellcheck="false" autocomplete="off" required></span></label>`;
 const saveBtn=t=>`<small role="alert"></small><button class="primary big">${t}${I('arrow-right',20)}</button>`;
@@ -77,14 +78,15 @@ function profile(own=false){
  ${line('save:'+i,has?'bookmark-check':'bookmark',has?'В контактах':'Сохранить контакт')+(p.net&&session?line('block:'+i,'user-round',p.blocked?'Разблокировать':'Заблокировать'):'')+line('near',p.via?device(p.via):'wifi-off','Связь',p.via||'Вне зоны')+line('privacy','lock-keyhole','Защита сообщений')}`}</div></div>${own?nav('me'):''}`
 }
 function bubble([txt,t,out,media,pending],n){
- return `<div class="bubble ${out?'out':''} ${media?'withPhoto':''}">${media?btn('photo:'+n,photo(media,'Фото'),'attachment'):''}<div class="message">${esc(txt)}<time>${pending?'В очереди':t} ${out?I(pending?'clock-3':'check-check',15):''}</time></div></div>`
+ const icon=out?I(pending===true?'clock-3':pending==='sent'?'check':'check-check',15):'';
+ return `<div class="bubble ${out?'out':''} ${media?'withPhoto':''}">${media?btn('photo:'+n,photo(media,'Фото'),'attachment'):''}<div class="message">${esc(txt)}<time>${pending===true?'Отправка':t} ${icon}</time></div></div>`
 }
 function chat(){
  const i=index,p=people[i];
- return `<div class="top chatTop">${back()}${btn('person:'+i,ava(p,43)+`<span class="copy"><b>${esc(p.name)}</b><small>${p.via===NET?'Интернет':p.via?'Рядом · '+p.via:'Нет связи'}</small></span>`,'who')}
+ return `<div class="top chatTop">${back()}${btn('person:'+i,ava(p,43)+`<span class="copy"><b>${esc(p.name)}</b><small>${p.via===NET?'Интернет':p.via?'Рядом · '+p.via:online&&p.net?'Офлайн · доставится при входе':'Нет связи'}</small></span>`,'who')}
  ${ic('audio:'+i,'phone','Позвонить','plain')+ic('video:'+i,'video','Видеозвонок','plain',24)}</div>
  <div class="scroll thread">${btn('privacy',I('lock-keyhole',14)+'Сквозное шифрование','lock')}<div class="history">${chats[i].map(bubble).join('')}</div></div>
- ${!p.via?btn('near','В очереди до подключения · Рядом','note'):''}
+ ${!p.via&&!(online&&p.net)?btn('near','В очереди до подключения · Рядом','note'):''}
  <form class="compose">${ic('attach','plus','Добавить фото')}<input placeholder="Сообщение" aria-label="Сообщение" autocomplete="off" maxlength="800" enterkeyhint="send"><button aria-label="Отправить" class="round primary">${I('arrow-up')}</button></form>`
 }
 function callBtn(a,k,label,cls='round',w=25){

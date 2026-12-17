@@ -10,11 +10,10 @@ async function startStream(c){
  if(callState!==c||c.codec)return;
  nativeAudio(true,c.speaker);
  notifyCall('active',c.i,c.video);
- const Engine=window.AudioContext||window.webkitAudioContext;
- const ac=c.ac=new Engine();
- ac.onstatechange=()=>{if(callState===c&&ac.state!=='running')ac.resume().catch(()=>{})};
- await ac.resume().catch(()=>{});
- if(callState!==c){ac.close().catch(()=>{});return}
+ // Reuse the user-gesture-unlocked global AudioContext (never await resume() inside ws.onmessage!)
+ const ac=c.ac=enableAudio();
+ if(!ac||callState!==c)return;
+ if(ac.state!=='running')ac.resume().catch(()=>{});
  // Keep a live muted HTMLAudioElement consuming c.local so Chromium/Android WebView always pumps mic audio into WebAudio
  try{
   const micEl=c.micEl=new Audio();
@@ -24,7 +23,7 @@ async function startStream(c){
  c.codec.setBitrate(c.route===BLE?8000:24000);
  c.codec.encoderCTL(4006,0);
  const outGain=c.playGain=ac.createGain();
- outGain.gain.value=1.5;
+ outGain.gain.value=1.6;
  outGain.connect(ac.destination);
  const src=c.source=ac.createMediaStreamSource(c.local);
  const proc=c.proc=ac.createScriptProcessor(2048,1,1);
@@ -72,14 +71,17 @@ async function startStream(c){
   }finally{c.sendingFrame=false}
  },160);
  clearTimeout(c.timeout);c.since=Date.now();c.last=Date.now();tone('connect');render();
- c.watch=setInterval(()=>{if(Date.now()-c.last>15000)endCall(true,'Нет звука от собеседника. Проверьте соединение.')},2500)
+ c.watch=setInterval(()=>{
+  if(c.ac&&c.ac.state!=='running')c.ac.resume().catch(()=>{});
+  if(Date.now()-c.last>15000)endCall(true,'Нет звука от собеседника. Проверьте соединение.')
+ },2500)
 }
 function stopStream(c){
  clearInterval(c.frames);clearInterval(c.watch);c.source?.disconnect();
  if(c.proc){c.proc.onaudioprocess=null;c.proc.disconnect()}
  if(c.micEl){try{c.micEl.pause();c.micEl.srcObject=null}catch{}c.micEl=null}
  c.playGain?.disconnect();
- if(c.ac){c.ac.onstatechange=null;c.ac.close().catch(()=>{});c.ac=null}
+ c.ac=null;
  c.codec?.delete();c.codec=null
 }
 function playPacket(c,data){

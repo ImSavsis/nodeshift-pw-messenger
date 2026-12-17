@@ -103,7 +103,7 @@ async function checkLogin(){
   if(!account){
    salt=base64(random(16));key=await vaultKey(f.pass,salt);account=f.id;me={name:r.alias,user:r.alias,bio:''}
   }
-  me.user=r.alias;session=r;login=null;disconnect();online=true;await persist();askNotifications();go('chats',true);connectNet()
+  me.user=r.alias;session=r;login=null;disconnect();online=true;await persist();await keyIO('set',key);askNotifications();go('chats',true);connectNet()
  }catch(e){toast(e.message);if(login===f)cancelAuth()}finally{f.busy=false}
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkLogin();if(online&&!ws)connectNet()}});
@@ -155,11 +155,18 @@ function connectNet(){
    socket.ok=true;
    for(let i=0;i<people.length;i++)if(people[i].net){
     people[i].via=NET;
-    for(const m of chats[i])if(m[2]&&m[4])forward(i,m)
+    for(const m of chats[i])if(m[2]&&m[4]===true)forward(i,m)
    }
    const indicator=$('.mode');
    if(indicator){indicator.classList.add('up');indicator.classList.remove('connecting');indicator.lastChild.textContent='Интернет'}
    if(page==='chat'&&!$('.compose input')?.value)render();
+   return
+  }
+  if(packet.type==='stored'&&typeof packet.mid==='string'){
+   for(let i=0;i<chats.length;i++){
+    const item=chats[i]?.find(x=>x[2]&&x[5]===packet.mid);
+    if(item&&item[4]===true){item[4]='sent';persist();if(page==='chat'||page==='chats')refreshMessage();break}
+   }
    return
   }
   if(packet.type==='missing'){refreshMissing(packet.dest);return}
@@ -255,7 +262,7 @@ function internetSend(i,m,save=false){
   const envelope={...m,at:Date.now(),nonce:base64(random(16))};
   if(m.type==='text'||m.type==='invite')Object.assign(envelope,{name:me.name,bio:me.bio});
   const box=await encrypt(keys.send,envelope);
-  if(socket===ws&&socket.readyState===1)socket.send(JSON.stringify({dest:p.pub,box,save}))
+  if(socket===ws&&socket.readyState===1)socket.send(JSON.stringify({dest:p.pub,box,save,...(m.type==='text'&&m.id?{mid:m.id}:{})}))
  }).catch(()=>toast('Отправка отложена'))
 }
 const seen=new Set();

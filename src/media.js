@@ -1,15 +1,24 @@
 let audio,callState;
 function enableAudio(){
  const Engine=window.AudioContext||window.webkitAudioContext;
- if(!Engine)return;
- audio??=new Engine();
- if(audio.state!=='running')audio.resume().catch(()=>{})
+ if(!Engine)return null;
+ if(!audio){
+  audio=new Engine();
+  audio.onstatechange=()=>{if(callState&&audio.state!=='running')audio.resume().catch(()=>{})}
+ }
+ if(audio.state!=='running')audio.resume().catch(()=>{});
+ try{
+  const b=audio.createBuffer(1,1,22050),s=audio.createBufferSource();
+  s.buffer=b;s.connect(audio.destination);s.start(0)
+ }catch{}
+ return audio
 }
 function nativeAudio(active,speaker=true){
  if(window.Native?.audioMode)window.Native.audioMode(!!active,!!speaker);
  else window.webkit?.messageHandlers?.system?.postMessage({action:'audio',active:active?'1':'0',speaker:speaker?'1':'0'})
 }
 document.addEventListener('pointerdown',enableAudio,{passive:true});
+document.addEventListener('touchstart',enableAudio,{passive:true});
 const notes={
  send:[523.25,783.99],receive:[987.77,659.25],connect:[392,493.88,587.33],
  dial:[440,554.37],ring:[659.25,830.61,987.77,830.61],end:[392,293.66]

@@ -88,7 +88,7 @@ async function act(route){
   case 'close':return;
   case 'sounds':sounds=!sounds;tone('receive');persist();return render();
   case 'logout':await api('logout');session=null;online=false;stopNet();await persist();go('me',true);return;
-  case 'lock':stopNet();disconnect();return persistence.then(()=>location.reload());
+  case 'lock':stopNet();disconnect();await keyIO('del');return persistence.then(()=>location.reload());
   case 'via':via=arg;return render();
   case 'host':return pair(via,'host',String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000));
   case 'joinCode':return sheet('Код подключения',`<form class="code"><label>${via}<span class="field"><input name="code" placeholder="6 цифр" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></span></label>${saveBtn('Подключиться')}</form>`);
@@ -153,10 +153,26 @@ root.onsubmit=async e=>{
   }else{
    me={name:user,user,bio:''};account=await identity();await persist()
   }
+  await keyIO('set',key);
   go('chats',true);tone('connect');askNotifications()
  }catch{error.textContent=locked?'Неверный пароль или данные недоступны':'Не удалось сохранить профиль. Проверьте доступ к хранилищу.'}
  finally{submit.disabled=false}
 };
 document.onkeydown=e=>{if(e.key==='Escape')backAction()};
-vaultIO().then(v=>{locked=v;render()}).catch(()=>{root.innerText='Не удалось открыть хранилище устройства.'});
+vaultIO().then(async v=>{
+ locked=v;
+ if(locked){
+  const savedKey=await keyIO('get');
+  if(savedKey){
+   try{
+    const state=await decrypt(savedKey,locked.data);
+    salt=locked.salt;key=savedKey;
+    ({identity:account,me,saved,people,chats,order,unread,calls,sounds,session,online=false}=state);
+    if(online)connectNet();
+    go('chats',true);askNotifications();return
+   }catch{await keyIO('del')}
+  }
+ }
+ render()
+}).catch(()=>{root.innerText='Не удалось открыть хранилище устройства.'});
 
